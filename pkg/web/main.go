@@ -1,35 +1,39 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
+	"strconv"
 
-	"github.com/bdronneau/memoriesbox/pkg/logger"
 	"github.com/bdronneau/memoriesbox/pkg/repositories"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
+)
+
+const (
+	maxBodySize = 64 * 1024
+
+	contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src https://cdnjs.cloudflare.com; " +
+		"font-src https://cdnjs.cloudflare.com; img-src 'self'; manifest-src 'self'; form-action 'self'; " +
+		"base-uri 'none'; frame-ancestors 'none'"
 )
 
 // App of package
-type App interface {
-	GetEcho() *echo.Echo
-	Start()
-	Shutdown(context.Context) error
-}
-
-type app struct {
+type App struct {
 	repositories  repositories.App
-	done          chan struct{}
 	echo          *echo.Echo
 	listenAddress string
-
-	ExtraLog bool
+	version       string
+	featAddMemory bool
 }
 
 type Config struct {
@@ -42,91 +46,81 @@ type Config struct {
 func GetConfig(fs *flag.FlagSet) Config {
 	return Config{
 		address:       fs.String("api-address", "localhost", "API address"),
-		debug:         fs.Bool("api-debug", false, "API Debug mode"),
+		debug:         fs.Bool("api-debug", false, "Expose internal errors in API responses"),
 		port:          fs.Int("api-port", 1080, "API Port"),
 		featAddMemory: fs.Bool("feat-add-memory", true, "Interface to add memory"),
 	}
 }
 
-func New(config Config, fs fs.FS, loggerApp logger.App, repoApp repositories.App) App {
-	port := *config.port
-	done := make(chan struct{})
-
-	if port == 0 {
-		slog.Error("Can not run on port 0")
-		os.Exit(1)
+// New configures the routes, files holds the templates and static directories.
+func New(config Config, files fs.FS, repoApp repositories.App) (*App, error) {
+	tpl, err := template.ParseFS(files, "templates/partials/*.html", "templates/*.html")
+	if err != nil {
+		return nil, fmt.Errorf("parse templates: %w", err)
 	}
 
-	slog.Info("api listen on", "address", fmt.Sprintf("%s:%d", *config.address, *config.port))
+	static, err := fs.Sub(files, "static")
+	if err != nil {
+		return nil, fmt.Errorf("open static files: %w", err)
+	}
 
-	app := &app{
+	app := &App{
 		repositories:  repoApp,
-		done:          done,
-		listenAddress: fmt.Sprintf("%s:%d", *config.address, port),
-		ExtraLog:      loggerApp.ExtraLog,
+		listenAddress: net.JoinHostPort(*config.address, strconv.Itoa(*config.port)),
+		version:       cmp.Or(os.Getenv("APP_VERSION"), "development"),
+		featAddMemory: *config.featAddMemory,
 	}
 
-	app.echo = app.ConfigureEcho(*config.debug, fs, *config.featAddMemory)
-
-	return app
-}
-
-func (a *app) Done() <-chan struct{} {
-	return a.done
-}
-
-func (a *app) Start() {
-	if err := a.echo.Start(a.listenAddress); err != nil && err != http.ErrServerClosed {
-		a.echo.Logger.Fatalf("shutting down api server: ", err)
-	}
-}
-
-// Shutdown gracefully shutdown HTTP
-func (a *app) Shutdown(ctx context.Context) error {
-	return a.echo.Shutdown(ctx)
-}
-
-func (a *app) ConfigureEcho(debug bool, embedFs fs.FS, featAddMemory bool) *echo.Echo {
 	e := echo.New()
-	e.Debug = debug
-	e.HidePort = true
-	e.HideBanner = true
+	e.Logger = slog.Default()
+	e.HTTPErrorHandler = errorHandler(*config.debug)
+	e.Renderer = &echo.TemplateRenderer{Template: tpl}
 
-	tpl, err := template.ParseFS(embedFs, "templates/partials/*.html", "templates/*.html")
-	if err != nil {
-		slog.Error("Can not read templates/*.html")
-		os.Exit(1)
+	e.Use(middleware.SecureWithConfig(middleware.SecureConfig{
+		ContentTypeNosniff:    "nosniff",
+		XFrameOptions:         "DENY",
+		ContentSecurityPolicy: contentSecurityPolicy,
+		ReferrerPolicy:        "same-origin",
+	}))
+	e.Use(middleware.Recover())
+	e.Use(echo.WrapMiddleware(http.NewCrossOriginProtection().Handler))
+
+	e.GET("/probes/ready", app.readyHandler)
+	e.GET("/probes/live", app.liveHandler)
+	e.GET("/version", app.versionHandler)
+	e.StaticFS("/static", static)
+	e.GET("/api/memories/count", app.countMemories)
+	e.GET("/", app.getMemory)
+
+	if app.featAddMemory {
+		e.POST("/api/memories/add", app.addAPIMemory, middleware.BodyLimit(maxBodySize))
+		e.GET("/add", app.addMemory)
 	}
 
-	renderer := &TemplateRenderer{
-		templates: tpl,
-	}
-	e.Renderer = renderer
+	app.echo = e
 
-	fsys, err := fs.Sub(embedFs, "static")
-	if err != nil {
-		slog.Error("Can not read ")
-		os.Exit(1)
-	}
-
-	e.GET("/probes/ready", a.readyHandler)
-	e.GET("/probes/live", a.liveHandler)
-	e.GET("/version", a.versionHandler)
-
-	e.GET("/static/*", echo.WrapHandler(http.StripPrefix("/static/", http.FileServer(http.FS(fsys)))))
-
-	e.GET("/api/memories/count", a.countMemories)
-
-	e.GET("/", a.getMemories)
-
-	if featAddMemory {
-		e.POST("/api/memories/add", a.addAPIMemory)
-		e.GET("/add", a.addMemory)
-	}
-
-	return e
+	return app, nil
 }
 
-func (a *app) GetEcho() *echo.Echo {
+// errorHandler logs server errors before answering, their details never reach the client unless expose is set.
+func errorHandler(expose bool) echo.HTTPErrorHandler {
+	respond := echo.DefaultHTTPErrorHandler(expose)
+
+	return func(c *echo.Context, err error) {
+		if _, status := echo.ResolveResponseStatus(c.Response(), err); status >= http.StatusInternalServerError {
+			slog.Error("Request failed", "method", c.Request().Method, "path", c.Request().URL.Path, "error", err)
+		}
+
+		respond(c, err)
+	}
+}
+
+// Handler returns the HTTP handler serving every route.
+func (a *App) Handler() http.Handler {
 	return a.echo
+}
+
+// Start serves until ctx is done, then waits for in-flight requests.
+func (a *App) Start(ctx context.Context) error {
+	return echo.StartConfig{Address: a.listenAddress, HideBanner: true}.Start(ctx, a.echo)
 }

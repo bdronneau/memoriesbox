@@ -6,51 +6,33 @@ import (
 	"os"
 )
 
-type App struct {
-	Logger *slog.Logger
-
-	ExtraLog bool
-}
-
 type Config struct {
-	logDev        *bool
-	logExtraDebug *bool
-	LogLevel      *string
+	dev   *bool
+	level *string
 }
 
 func GetConfig(fs *flag.FlagSet) Config {
 	return Config{
-		logDev:        fs.Bool("log-dev", false, "display in dev mode"),
-		logExtraDebug: fs.Bool("log-extra-debug", false, "Always more"),
-		LogLevel:      fs.String("log-level", "info", "Change log level"),
+		dev:   fs.Bool("log-dev", false, "Log as text instead of JSON"),
+		level: fs.String("log-level", "info", "Log level (debug, info, warn, error)"),
 	}
 }
 
-func New(config Config) App {
+// Init sets the default slog logger.
+func Init(config Config) error {
 	var level slog.Level
-
-	if err := level.UnmarshalText([]byte(*config.LogLevel)); err != nil {
-		slog.Error(err.Error(), "level", *config.LogLevel)
-
-		return App{
-			ExtraLog: *config.logExtraDebug,
-		}
+	if err := level.UnmarshalText([]byte(*config.level)); err != nil {
+		return err
 	}
 
-	options := &slog.HandlerOptions{
-		Level: level,
-	}
+	options := &slog.HandlerOptions{Level: level}
 
-	var handler slog.Handler
-	if *config.logDev {
+	var handler slog.Handler = slog.NewJSONHandler(os.Stdout, options)
+	if *config.dev {
 		handler = slog.NewTextHandler(os.Stdout, options)
-	} else {
-		handler = slog.NewJSONHandler(os.Stdout, options)
 	}
 
 	slog.SetDefault(slog.New(handler))
 
-	return App{
-		ExtraLog: *config.logExtraDebug,
-	}
+	return nil
 }

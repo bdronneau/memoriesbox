@@ -1,13 +1,19 @@
 {{define "memory_get"}}
+{{if .Memory.Content}}
 <p class="title">
-  {{index . "content"}}
+  {{.Memory.Content}}
 </p>
 <p class="subtitle">
-  {{index . "author"}}
+  {{.Memory.Author}}
 </p>
-<p>
-  {{range .tags}}
-  <span class="tag is-white">#{{.}}</span>
-  {{end}}
+{{else}}
+<p class="title">
+  No memory yet
 </p>
+{{if .CanAdd}}
+<p class="subtitle">
+  <a href="/add">Add the first one</a>
+</p>
+{{end}}
+{{end}}
 {{end}}

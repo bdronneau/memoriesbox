@@ -1,11 +1,10 @@
 <!-- This is open source check https://github.com/bdronneau/memoriesbox/ -->
-{{define "subtitle"}}Shuffle{{end}}
 <!DOCTYPE html>
-<html lang="en">
-    {{template "head"}}
+<html lang="en" data-theme="light">
+    {{template "head" .}}
     <body>
       <section class="hero is-success is-fullheight">
-        {{template "navbar"}}
+        {{template "navbar" .}}
 
         <!-- Hero content: will be in the middle -->
         <div class="hero-body">
@@ -16,6 +15,5 @@
 
         {{template "footer" .}}
       </section>
-      {{template "navbar_script"}}
     </body>
 </html>

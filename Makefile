@@ -4,6 +4,9 @@ ifneq ("$(wildcard .env)","")
 endif
 
 PACKAGES ?= ./...
+MIGRATE_VERSION ?= v4.20.1
+SQLC_VERSION ?= v1.31.1
+COMPOSE = docker compose -f docker-compose-dev.yml
 
 ## help: Display list of commands
 .PHONY: help
@@ -13,10 +16,8 @@ help: Makefile
 ## init: add tools
 .PHONY: init
 init:
-	go install github.com/volatiletech/sqlboiler/v4@latest
-	go install github.com/volatiletech/sqlboiler/v4/drivers/sqlboiler-psql@latest
-
-	go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+	go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@$(MIGRATE_VERSION)
+	go install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION)
 
 ## build: build all components for prod
 .PHONY: build
@@ -29,17 +30,7 @@ lint: go-lint
 ## go-dev: build app golang
 .PHONY: go-dev
 go-dev:
-	go run cmd/webapp/main.go
-
-## go-migrate: run migrate to xid
-.PHONY: go-migrate
-go-migrate:
-	go run cmd/migrate/main.go
-
-## go-migrate-up: run cli debug
-.PHONY: go-migrate-up
-go-migrate-up:
-	migrate -database ${POSTGRESQL_URL} -path ./db/migrations up
+	go run ./cmd/webapp
 
 ## go-lint: lint golang
 .PHONY: go-lint
@@ -49,13 +40,12 @@ go-lint:
 ## go-build: build app golang
 .PHONY: go-build
 go-build:
-	CGO_ENABLED=0 go build -ldflags="-s -w" -installsuffix nocgo -o bin/waldo cmd/webapp/main.go
+	CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/memoriesbox ./cmd/webapp
 
-## go-mocks: clean and generate mocks
+## go-mocks: generate mocks
 .PHONY: go-mocks
 go-mocks:
-	find . -name "mocks" -type d -exec rm -r "{}" \+
-	go generate -run mockgen $(PACKAGES)
+	go generate $(PACKAGES)
 
 ## go-tests: run test on golang
 .PHONY: go-tests
@@ -68,46 +58,41 @@ go-tests-coverage:
 	go test -coverprofile=cover.out $(PACKAGES) && go tool cover -html=cover.out
 
 ## go-tests-dbless: run test without DB
-.PHONY: v
+.PHONY: go-tests-dbless
 go-tests-dbless:
-	go test $$(go list $(PACKAGES) | grep -v memoriesbox/pkg/db/models)
+	go test -short $(PACKAGES)
 
 ## deps-run: start sidecars
 .PHONY: deps-run
 deps-run:
-	docker-compose -f docker-compose-dev.yml up -d
+	$(COMPOSE) up -d
 
 ## deps-logs: get logs sidecars
 .PHONY: deps-logs
 deps-logs:
-	docker-compose -f docker-compose-dev.yml logs -f
+	$(COMPOSE) logs -f
 
 ## db-migrate-up: launch migrate up
 .PHONY: db-migrate-up
 db-migrate-up:
-	migrate -database "${POSTGRESQL_URL}" -path ./db/migrations up
+	migrate -database "$${POSTGRESQL_URL}" -path ./db/migrations up
 
 ## db-migrate-down: revert last migrate
 .PHONY: db-migrate-down
 db-migrate-down:
-	migrate -database "${POSTGRESQL_URL}"" -path ./db/migrations down
+	migrate -database "$${POSTGRESQL_URL}" -path ./db/migrations down 1
 
-## db-sqlboiler: update db models
-.PHONY: db-sqlboiler
-db-sqlboiler:
-	sqlboiler psql
+## db-sqlc: generate Go code from db/queries and db/migrations
+.PHONY: db-sqlc
+db-sqlc:
+	sqlc generate
 
 ## db-migrate-create: add a new migration files (make db-migrate-create name=foo)
 .PHONY: db-migrate-create
 db-migrate-create:
-	migrate create -ext sql -dir db/migrations -digits=10 -seq $(name)
+	migrate create -ext sql -dir db/migrations -format unix $(name)
 
 ## docker-build: build container
 .PHONY: docker-build
 docker-build:
-	docker buildx build --platform linux/amd64,linux/arm,linux/arm64 .
-
-## nerdctl-build: build container
-.PHONY: docker-build
-nerdctl-build:
-	nerdctl build --platform=amd64,arm64 .
+	docker buildx build --platform linux/amd64,linux/arm64 .

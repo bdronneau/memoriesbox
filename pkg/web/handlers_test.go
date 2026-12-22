@@ -1,179 +1,289 @@
 package web
 
 import (
+	"bytes"
 	"errors"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
-	"github.com/bdronneau/memoriesbox/pkg/logger"
 	"github.com/bdronneau/memoriesbox/pkg/mocks"
 	"github.com/bdronneau/memoriesbox/pkg/repositories"
 	"github.com/bdronneau/memoriesbox/pkg/repositories/models"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
-const EXPECT_STATUS_CODE = "expected status code %d but got %d"
-const EXPECT_CONTENT = "expected response body to contain %q but got %q"
+var errDatabase = errors.New("password authentication failed for user secret")
 
-func bootstrapWebApp(t *testing.T, repoApp repositories.App) App {
-	var (
-		address       = "localhost"
-		debug         = false
-		port          = 1080
-		featAddMemory = true
-	)
-	webConfig := Config{
+func newTestApp(t *testing.T, featAddMemory bool) (http.Handler, *mocks.Repositories) {
+	t.Helper()
+
+	address, debug, port := "localhost", false, 1080
+	repoApp := mocks.NewRepositories(gomock.NewController(t))
+
+	webApp, err := New(Config{
 		address:       &address,
 		debug:         &debug,
 		port:          &port,
 		featAddMemory: &featAddMemory,
-	}
+	}, os.DirFS("../../cmd/webapp"), repoApp)
+	require.NoError(t, err)
 
-	return New(webConfig, os.DirFS("../../cmd/webapp"), logger.App{ExtraLog: false}, repoApp)
+	return webApp.Handler(), repoApp
 }
 
-func TestGetRandomMemories(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
-
-	repoApp := mocks.NewRepositories(ctrl)
-
-	expectedMemory := models.Memory{
-		ID:      1,
-		Author:  "John Doe",
-		Content: "This is a memory",
-		Append:  "2022-01-01",
-	}
-	repoApp.EXPECT().GetRandomMemories().Return(expectedMemory, nil)
-
-	webApp := bootstrapWebApp(t, repoApp)
-	// create a new http request
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	// create a new http response recorder
+func get(handler http.Handler, path string) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	// handle the request with the app's echo instance
-	webApp.GetEcho().ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 
-	if rec.Code != http.StatusOK {
-		t.Errorf(EXPECT_STATUS_CODE, http.StatusOK, rec.Code)
-	}
-
-	expectedAuthor := "John Doe"
-	expectedAppend := "2022-01-01"
-	expectedContent := "This is a memory"
-	if !strings.Contains(rec.Body.String(), expectedAuthor) || !strings.Contains(rec.Body.String(), expectedAppend) || !strings.Contains(rec.Body.String(), expectedContent) {
-		t.Errorf("expected response body to contain %q, %q and %q but got %q", expectedAuthor, expectedAppend, expectedContent, rec.Body.String())
-	}
+	return rec
 }
 
-func TestLive(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
+func postMemory(handler http.Handler, form url.Values, headers map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/api/memories/add", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
 
-	repoApp := mocks.NewRepositories(ctrl)
-
-	webApp := bootstrapWebApp(t, repoApp)
-	// create a new http request
-	req := httptest.NewRequest(http.MethodGet, "/probes/live", nil)
-	// create a new http response recorder
 	rec := httptest.NewRecorder()
-	// handle the request with the app's echo instance
-	webApp.GetEcho().ServeHTTP(rec, req)
+	handler.ServeHTTP(rec, req)
 
-	if rec.Code != http.StatusOK {
-		t.Errorf(EXPECT_STATUS_CODE, http.StatusOK, rec.Code)
-	}
+	return rec
+}
 
-	expected := "I'm live good"
-	if !strings.Contains(rec.Body.String(), expected) {
-		t.Errorf(EXPECT_CONTENT, expected, rec.Body.String())
-	}
+func TestGetMemory(t *testing.T) {
+	t.Run("memory", func(t *testing.T) {
+		handler, repoApp := newTestApp(t, true)
+		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{
+			Author:  "John Doe",
+			Content: "This is a <b>memory</b>",
+			Append:  "2022-01-01",
+		}, nil)
+
+		rec := get(handler, "/")
+
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Contains(t, rec.Body.String(), "John Doe")
+		assert.Contains(t, rec.Body.String(), "This is a &lt;b&gt;memory&lt;/b&gt;")
+		assert.Contains(t, rec.Body.String(), "2022-01-01")
+	})
+
+	t.Run("empty box", func(t *testing.T) {
+		handler, repoApp := newTestApp(t, true)
+		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, repositories.ErrNoMemory)
+
+		rec := get(handler, "/")
+
+		assert.Equal(t, http.StatusOK, rec.Code)
+		assert.Contains(t, rec.Body.String(), "No memory yet")
+	})
+
+	t.Run("database error is not exposed", func(t *testing.T) {
+		handler, repoApp := newTestApp(t, true)
+		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, errDatabase)
+
+		rec := get(handler, "/")
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.NotContains(t, rec.Body.String(), "secret")
+	})
+}
+
+func TestProbes(t *testing.T) {
+	handler, repoApp := newTestApp(t, true)
+
+	rec := get(handler, "/probes/live")
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "I'm live good")
+
+	repoApp.EXPECT().PingDB(gomock.Any()).Return(nil)
+	assert.Equal(t, http.StatusOK, get(handler, "/probes/ready").Code)
+
+	repoApp.EXPECT().PingDB(gomock.Any()).Return(errDatabase)
+	assert.Equal(t, http.StatusServiceUnavailable, get(handler, "/probes/ready").Code)
 }
 
 func TestCountMemories(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
+	handler, repoApp := newTestApp(t, true)
+	repoApp.EXPECT().CountMemories(gomock.Any()).Return(int64(2), nil)
 
-	repoApp := mocks.NewRepositories(ctrl)
+	rec := get(handler, "/api/memories/count")
 
-	var count int64 = 2
-	repoApp.EXPECT().CountMemories().Return(count, nil)
-
-	webApp := bootstrapWebApp(t, repoApp)
-	// create a new http request
-	req := httptest.NewRequest(http.MethodGet, "/api/memories/count", nil)
-	// create a new http response recorder
-	rec := httptest.NewRecorder()
-	// handle the request with the app's echo instance
-	webApp.GetEcho().ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Errorf(EXPECT_STATUS_CODE, http.StatusOK, rec.Code)
-	}
-
-	expected := "2"
-	if !strings.Contains(rec.Body.String(), expected) {
-		t.Errorf(EXPECT_CONTENT, expected, rec.Body.String())
-	}
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "2", rec.Body.String())
 }
 
-func TestVersionHandler(t *testing.T) {
-	ctrl := gomock.NewController(t)
-	defer ctrl.Finish()
+func TestVersion(t *testing.T) {
+	t.Setenv("APP_VERSION", "")
+	handler, _ := newTestApp(t, true)
+	assert.Equal(t, "development", get(handler, "/version").Body.String())
 
-	repoApp := mocks.NewRepositories(ctrl)
-
-	webApp := bootstrapWebApp(t, repoApp)
-	// create a new http request
-	req := httptest.NewRequest(http.MethodGet, "/version", nil)
-	// create a new http response recorder
-	rec := httptest.NewRecorder()
-	// handle the request with the app's echo instance
-	webApp.GetEcho().ServeHTTP(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Errorf(EXPECT_STATUS_CODE, http.StatusOK, rec.Code)
-	}
-
-	expected := "development"
-	if !strings.Contains(rec.Body.String(), expected) {
-		t.Errorf(EXPECT_CONTENT, expected, rec.Body.String())
-	}
+	t.Setenv("APP_VERSION", "v1.2.3")
+	handler, _ = newTestApp(t, true)
+	assert.Equal(t, "v1.2.3", get(handler, "/version").Body.String())
 }
 
-func TestFormValidationErrors(t *testing.T) {
-	testCases := []struct {
-		name        string
-		message     string
-		err         error
-		expectedErr error
+func TestStatic(t *testing.T) {
+	handler, _ := newTestApp(t, true)
+
+	assert.Equal(t, http.StatusOK, get(handler, "/static/favicon.ico").Code)
+	assert.Equal(t, http.StatusNotFound, get(handler, "/static/missing.ico").Code)
+}
+
+func TestAddMemory(t *testing.T) {
+	valid := url.Values{"author": {" John "}, "date": {"2022-12-12"}, "quote": {"Hello"}}
+	date := time.Date(2022, 12, 12, 0, 0, 0, 0, time.UTC)
+
+	t.Run("created", func(t *testing.T) {
+		handler, repoApp := newTestApp(t, true)
+		repoApp.EXPECT().AddMemory(gomock.Any(), "Hello", "John", date).Return(nil)
+
+		rec := postMemory(handler, valid, map[string]string{"Sec-Fetch-Site": "same-origin"})
+
+		assert.Equal(t, http.StatusSeeOther, rec.Code)
+		assert.Equal(t, "/", rec.Header().Get("Location"))
+	})
+
+	t.Run("database error is not exposed", func(t *testing.T) {
+		handler, repoApp := newTestApp(t, true)
+		repoApp.EXPECT().AddMemory(gomock.Any(), "Hello", "John", date).Return(errDatabase)
+
+		rec := postMemory(handler, valid, nil)
+
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		assert.NotContains(t, rec.Body.String(), "secret")
+	})
+
+	t.Run("cross-origin", func(t *testing.T) {
+		handler, _ := newTestApp(t, true)
+
+		assert.Equal(t, http.StatusForbidden, postMemory(handler, valid, map[string]string{"Sec-Fetch-Site": "cross-site"}).Code)
+		assert.Equal(t, http.StatusForbidden, postMemory(handler, valid, map[string]string{"Origin": "https://evil.example"}).Code)
+	})
+
+	t.Run("too large", func(t *testing.T) {
+		handler, _ := newTestApp(t, true)
+
+		rec := postMemory(handler, url.Values{"quote": {strings.Repeat("a", maxBodySize)}}, nil)
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	})
+
+	t.Run("too large without content length", func(t *testing.T) {
+		handler, _ := newTestApp(t, true)
+
+		body := url.Values{"quote": {strings.Repeat("a", maxBodySize)}}.Encode()
+		req := httptest.NewRequest(http.MethodPost, "/api/memories/add?"+valid.Encode(), io.MultiReader(strings.NewReader(body)))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	})
+
+	t.Run("query string is ignored", func(t *testing.T) {
+		handler, _ := newTestApp(t, true)
+
+		req := httptest.NewRequest(http.MethodPost, "/api/memories/add?"+valid.Encode(), nil)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("multipart", func(t *testing.T) {
+		handler, repoApp := newTestApp(t, true)
+		repoApp.EXPECT().AddMemory(gomock.Any(), "Hello", "John", date).Return(nil)
+
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		for name := range valid {
+			require.NoError(t, writer.WriteField(name, valid.Get(name)))
+		}
+		require.NoError(t, writer.Close())
+		req := httptest.NewRequest(http.MethodPost, "/api/memories/add", &body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusSeeOther, rec.Code)
+	})
+
+	t.Run("malformed body", func(t *testing.T) {
+		handler, _ := newTestApp(t, true)
+
+		req := httptest.NewRequest(http.MethodPost, "/api/memories/add", strings.NewReader("quote=%zz"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+	})
+
+	t.Run("disabled", func(t *testing.T) {
+		handler, repoApp := newTestApp(t, false)
+		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, repositories.ErrNoMemory)
+
+		assert.Equal(t, http.StatusNotFound, get(handler, "/add").Code)
+		assert.Equal(t, http.StatusNotFound, postMemory(handler, valid, nil).Code)
+		assert.NotContains(t, get(handler, "/").Body.String(), `href="/add"`)
+	})
+}
+
+func TestAddMemoryValidation(t *testing.T) {
+	testCases := map[string]struct {
+		form     url.Values
+		expected []string
+		absent   []string
 	}{
-		{
-			name:        "NoError",
-			message:     "Validation failed",
-			err:         nil,
-			expectedErr: errors.New("Validation failed"),
+		"empty": {
+			form:     url.Values{},
+			expected: []string{"No quote", "No author", "No date"},
+			absent:   []string{"Date invalid format"},
 		},
-		{
-			name:        "WithError",
-			message:     "Validation failed",
-			err:         errors.New("Specific error"),
-			expectedErr: errors.Join(errors.New("Specific error"), errors.New("Validation failed")),
+		"blank author keeps the other fields": {
+			form:     url.Values{"author": {"  "}, "date": {"2022-12-12"}, "quote": {"Keep me"}},
+			expected: []string{"No author", `value="Keep me"`, `value="2022-12-12"`},
+			absent:   []string{"No quote", "No date"},
+		},
+		"invalid date": {
+			form:     url.Values{"author": {"John"}, "date": {"12/12/2022"}, "quote": {"Hello"}},
+			expected: []string{"Date invalid format"},
+			absent:   []string{"No date"},
+		},
+		"NUL and invalid UTF-8": {
+			form:     url.Values{"author": {"Jo\x00hn"}, "date": {"2022-12-12"}, "quote": {"\xff"}},
+			expected: []string{"Invalid characters in author", "Invalid characters in quote"},
+		},
+		"too long": {
+			form:     url.Values{"author": {strings.Repeat("é", maxAuthorLength+1)}, "date": {"2022-12-12"}, "quote": {strings.Repeat("é", maxQuoteLength)}},
+			expected: []string{"The author is longer than 200 characters"},
+			absent:   []string{"The quote is longer"},
 		},
 	}
 
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			result := formValidationErrors(tc.message, tc.err)
-			if result == nil && tc.expectedErr != nil {
-				t.Errorf("Expected an error, but got nil")
-			} else if result != nil && tc.expectedErr == nil {
-				t.Errorf("Expected no error, but got: %v", result)
-			} else if result != nil && tc.expectedErr != nil && result.Error() != tc.expectedErr.Error() {
-				t.Errorf("Expected error message '%s', but got '%s'", tc.expectedErr.Error(), result.Error())
+	for name, tc := range testCases {
+		t.Run(name, func(t *testing.T) {
+			handler, _ := newTestApp(t, true)
+
+			rec := postMemory(handler, tc.form, nil)
+
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			for _, expected := range tc.expected {
+				assert.Contains(t, rec.Body.String(), expected)
+			}
+			for _, absent := range tc.absent {
+				assert.NotContains(t, rec.Body.String(), absent)
 			}
 		})
 	}

@@ -8,39 +8,54 @@ This app store your memories in postgres backend.
 
 This application used [ff](https://github.com/peterbourgon/ff/) in order to get configuration (prefix `MEMORIESBOX`).
 
-Check [env_example](./.env_example) for main variables.
+Check [env_example](./.env_example) for main variables, or run the binary with `-h` to list every option.
 
 ## Development
 
 ### Dependencies
 
-- [golangci-lint](https://golangci-lint.run/usage/install/#local-installation)
-- [SQLBoiler](github.com/volatiletech/sqlboiler) is used for generate models based on PostgreSQL.
+- [golangci-lint](https://golangci-lint.run/docs/welcome/install/local/)
 - [Migrate](https://github.com/golang-migrate/migrate) is used to follow update on schema database.
+- [sqlc](https://sqlc.dev/) generates `pkg/db/queries` from `db/queries` and `db/migrations` (`make db-sqlc`).
+
+`make init` installs Migrate and sqlc.
 
 ### Application dependencies
 
-You can use docker with docker-compose to handle deps.
+Copy `.env_example` to `.env` with your custom values, then start PostgreSQL and apply the migrations with docker compose:
 
 ```shell script
-docker-compose -f docker-compose-dev.yml up -d
+make deps-run
 ```
 
-In order to migrate down you can run:
+In order to revert the last migration you can run:
 
 ```shell script
-docker-compose -f docker-compose-dev.yml up --scale migrate_up=0 --scale migrate_down=1 -d
+docker compose -f docker-compose-dev.yml run --rm migrate down 1
 ```
 
 ### Usage
 
 Run `make help` to have all targets with description
 
-Copy `.env_example` to `.env` with your custom values.
+`make go-tests` needs PostgreSQL (it recreates the database `memoriesbox_test`), `make go-tests-dbless` does not.
+
+## Deployment
+
+The image `bdronneau/memoriesbox` listens on port `1080` and does not migrate the database by itself. Run the embedded `migrate` before each new version:
+
+```shell script
+docker run --rm --entrypoint migrate bdronneau/memoriesbox:<version> -database "${POSTGRESQL_URL}" -path /opt/migrations up
+```
+
+- `/probes/live` and `/probes/ready` (checks the database) are available for probes.
+- `/version`, `/api/memories/count` and the probes do not need to be routed publicly.
+- `MEMORIESBOX_DB_SSL=require` refuses a connection to PostgreSQL without TLS (default `prefer`).
+- `MEMORIESBOX_DB_PASSWORD` is the raw password, special characters included. In `POSTGRESQL_URL` they must be percent-encoded.
 
 ### Security
 
-In order to add memory, there is an interface under `/add`, this will `POST` on `/api/memories/add` ** WITHOUT** authentification do necessary protection. You can disable add interface with `MEMORIESBOX_FEAT_ADD_MEMORY=false`
+There is **no authentication**: put the application behind a proxy that handles it. The interface under `/add` does a `POST` on `/api/memories/add`, cross-origin requests from browsers are rejected. You can disable it with `MEMORIESBOX_FEAT_ADD_MEMORY=false`
 
 ## Credits
 

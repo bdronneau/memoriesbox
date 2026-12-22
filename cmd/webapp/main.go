@@ -3,21 +3,18 @@ package main
 import (
 	"context"
 	"embed"
+	"errors"
 	"flag"
-	"log"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
-
-	"github.com/bdronneau/memoriesbox/pkg/web"
-
-	"github.com/bdronneau/memoriesbox/pkg/repositories"
-
-	"github.com/bdronneau/memoriesbox/pkg/logger"
 
 	"github.com/bdronneau/memoriesbox/pkg/db"
+	"github.com/bdronneau/memoriesbox/pkg/logger"
+	"github.com/bdronneau/memoriesbox/pkg/repositories"
+	"github.com/bdronneau/memoriesbox/pkg/web"
 
 	"github.com/peterbourgon/ff/v3"
 )
@@ -26,41 +23,40 @@ import (
 var content embed.FS
 
 func main() {
+	if err := run(); err != nil && !errors.Is(err, flag.ErrHelp) {
+		slog.Error("memoriesbox stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	fs := flag.NewFlagSet("memoriesbox", flag.ContinueOnError)
 
 	dbConfig := db.GetConfig(fs)
 	webConfig := web.GetConfig(fs)
-	repoConfig := repositories.GetConfig(fs)
 	loggerConfig := logger.GetConfig(fs)
 
-	err := ff.Parse(fs, os.Args[1:],
-		ff.WithEnvVarPrefix("MEMORIESBOX"),
-	)
+	if err := ff.Parse(fs, os.Args[1:], ff.WithEnvVarPrefix("MEMORIESBOX")); err != nil {
+		return fmt.Errorf("parse configuration: %w", err)
+	}
+
+	if err := logger.Init(loggerConfig); err != nil {
+		return fmt.Errorf("configure logger: %w", err)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	database, err := db.New(ctx, dbConfig)
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("connect to database: %w", err)
 	}
+	defer func() { _ = database.Close() }()
 
-	loggerApp := logger.New(loggerConfig)
-	dbApp, err := db.New(dbConfig, loggerApp)
+	webApp, err := web.New(webConfig, content, repositories.New(database))
 	if err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("configure web server: %w", err)
 	}
-	repoApp := repositories.New(repoConfig, loggerApp, dbApp)
-	webApp := web.New(webConfig, content, loggerApp, repoApp)
 
-	go webApp.Start()
-
-	// Wait for interrupt signal to gracefully shutdown the server with a timeout of 10 seconds.
-	// Use a buffered channel to avoid missing signals as recommended for signal.Notify
-	quit := make(chan os.Signal, 1)
-	defer close(quit)
-	signal.Notify(quit, syscall.SIGTERM)
-	<-quit
-
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	if err := webApp.Shutdown(ctx); err != nil {
-		slog.Error("On webserver shutdown", "error", err)
-	}
+	return webApp.Start(ctx)
 }

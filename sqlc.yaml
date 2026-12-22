@@ -1,0 +1,15 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries
+    gen:
+      go:
+        package: queries
+        out: pkg/db/queries
+        sql_package: database/sql
+        omit_unused_structs: true
+        overrides:
+          # sqlc does not infer NOT NULL from ADD PRIMARY KEY.
+          - column: mbox.memories.xid
+            go_type: string

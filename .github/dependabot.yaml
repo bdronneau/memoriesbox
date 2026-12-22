@@ -31,3 +31,9 @@ updates:
       interval: weekly
       time: "07:00"
       day: monday
+  - package-ecosystem: "docker-compose"
+    directory: "/"
+    schedule:
+      interval: weekly
+      time: "07:00"
+      day: monday

@@ -5,77 +5,76 @@ import (
 	"database/sql"
 	"errors"
 	"flag"
-	"fmt"
+	"net"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
-
-	"github.com/bdronneau/memoriesbox/pkg/logger"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-var (
-	ErrNoHost  = errors.New("no host for database connection")
-	SQLTimeout = time.Second * 5
+const (
+	connectTimeout = 5 * time.Second
+	maxOpenConns   = 10
 )
 
-type App struct {
-	DB *sql.DB
-
-	ExtraLog bool
-}
+var ErrNoHost = errors.New("no host for database connection")
 
 type Config struct {
-	dbHost     *string
-	dbUser     *string
-	dbName     *string
-	dbPassword *string
-	dbPort     *int
-	dbSsl      *string
+	host     *string
+	user     *string
+	name     *string
+	password *string
+	port     *int
+	sslMode  *string
 }
 
 func GetConfig(fs *flag.FlagSet) Config {
 	return Config{
-		dbHost:     fs.String("db-host", "0.0.0.0", "DB Hostname"),
-		dbUser:     fs.String("db-user", "memoriesbox", "DB User"),
-		dbName:     fs.String("db-name", "memoriesbox", "DB Name"),
-		dbSsl:      fs.String("db-ssl", "prefer", "DB SSLMode"),
-		dbPassword: fs.String("db-password", "memoriesbox", "DB Password"),
-		dbPort:     fs.Int("db-port", 5432, "DB Port"),
+		host:     fs.String("db-host", "localhost", "DB Hostname"),
+		user:     fs.String("db-user", "memoriesbox", "DB User"),
+		name:     fs.String("db-name", "memoriesbox", "DB Name"),
+		sslMode:  fs.String("db-ssl", "prefer", "DB SSLMode"),
+		password: fs.String("db-password", "memoriesbox", "DB Password"),
+		port:     fs.Int("db-port", 5432, "DB Port"),
 	}
 }
 
-func New(config Config, loggerApp logger.App) (App, error) {
-	host := strings.TrimSpace(*config.dbHost)
-	if len(host) == 0 {
-		return App{}, ErrNoHost
+// New opens the connection pool and checks that the database answers.
+func New(ctx context.Context, config Config) (*sql.DB, error) {
+	if strings.TrimSpace(*config.host) == "" {
+		return nil, ErrNoHost
 	}
 
-	user := strings.TrimSpace(*config.dbUser)
-	pass := *config.dbPassword
-	name := strings.TrimSpace(*config.dbName)
-	sslmode := *config.dbSsl
-
-	db, err := sql.Open("pgx", fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=%s&application_name=%s", user, pass, host, *config.dbPort, name, sslmode, "memoriesbox"))
+	db, err := sql.Open("pgx", config.uri())
 	if err != nil {
-		return App{}, fmt.Errorf("connect to postgres: %w", err)
+		return nil, err
 	}
+	db.SetMaxOpenConns(maxOpenConns)
 
-	instance := App{
-		DB: db,
-
-		ExtraLog: loggerApp.ExtraLog,
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), SQLTimeout)
+	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 
-	return instance, instance.Ping(ctx)
+	if err := db.PingContext(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+
+	return db, nil
 }
 
-func (a App) Ping(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, SQLTimeout)
-	defer cancel()
+func (c Config) uri() string {
+	uri := url.URL{
+		Scheme: "postgres",
+		User:   url.UserPassword(strings.TrimSpace(*c.user), *c.password),
+		Host:   net.JoinHostPort(strings.TrimSpace(*c.host), strconv.Itoa(*c.port)),
+		Path:   "/" + strings.TrimSpace(*c.name),
+		RawQuery: url.Values{
+			"sslmode":          {*c.sslMode},
+			"application_name": {"memoriesbox"},
+		}.Encode(),
+	}
 
-	return a.DB.PingContext(ctx)
+	return uri.String()
 }

@@ -1,33 +1,32 @@
-FROM golang:1.27 AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS builder
+
+ARG TARGETOS
+ARG TARGETARCH
 
 WORKDIR /app
+
+COPY go.mod go.sum ./
+RUN go mod download
+
 COPY . .
-
-RUN CGO_ENABLED=0 go build -ldflags="-s -w" -installsuffix nocgo -o bin/memoriesbox cmd/webapp/main.go
-
-FROM migrate/migrate:v4.20.1 AS migrate
-
-FROM alpine AS fetcher
-ENV DOCKERIZE_VERSION v0.6.1
-
-WORKDIR /app
-
-RUN apk --update add tzdata ca-certificates zip \
- && cd /usr/share/zoneinfo/ \
- && zip -q -r -0 /app/zoneinfo.zip .
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o bin/memoriesbox ./cmd/webapp \
+ && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags postgres -ldflags="-s -w" -o bin/migrate github.com/golang-migrate/migrate/v4/cmd/migrate
 
 FROM scratch
 
-USER 2000:2000
+ARG APP_VERSION=development
 
-ENV APP_NAME memoriesbox
-ENV ZONEINFO /zoneinfo.zip
+ENV APP_VERSION=$APP_VERSION
+ENV MEMORIESBOX_API_ADDRESS=0.0.0.0
+ENV ZONEINFO=/zoneinfo.zip
+
+USER 2000:2000
 
 EXPOSE 1080
 ENTRYPOINT [ "/memoriesbox" ]
 
-COPY --from=fetcher /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=migrate /usr/local/bin/migrate /usr/local/bin/
-COPY --from=fetcher --chown=2000:2000 --chmod=0600 /app/zoneinfo.zip /
-COPY --from=builder --chown=2000:2000 /app/bin/${APP_NAME} /
-COPY --from=builder --chown=2000:2000 /app/db /opt
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=builder /usr/local/go/lib/time/zoneinfo.zip /zoneinfo.zip
+COPY --from=builder /app/bin/migrate /usr/local/bin/migrate
+COPY --from=builder /app/db/migrations /opt/migrations
+COPY --from=builder /app/bin/memoriesbox /memoriesbox
