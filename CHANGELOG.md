@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.2.0](https://github.com/bdronneau/memoriesbox/compare/v2.1.0...v2.2.0) (2026-12-22)
+
+
+### 🚀 Features
+
+* add a shared password login ([dc0dda9](https://github.com/bdronneau/memoriesbox/commit/dc0dda957c32ffd0edfd003343358bd517ff37a1))
+* harden the app and refresh its stack for redeployment ([c948d04](https://github.com/bdronneau/memoriesbox/commit/c948d046ef4460f20050b3c1a6450f31aa0458ab))
+
+
+### 🧰 Other
+
+* bump github.com/labstack/echo/v4 from 4.16.0 to 4.16.1 ([7cb9574](https://github.com/bdronneau/memoriesbox/commit/7cb9574be0bcae7ea26b3423401ed6d1bf574dcf))
+* bump github.com/labstack/echo/v4 from 4.16.0 to 4.16.1 ([9ce3d5e](https://github.com/bdronneau/memoriesbox/commit/9ce3d5e9bf477c0eb5621f18f407c9738beb358c))
+* bump the deps group across 1 directory with 2 updates ([71532b7](https://github.com/bdronneau/memoriesbox/commit/71532b781b88ba9ebebd12119edb76cbdfcec2bb))
+* bump the deps group across 1 directory with 2 updates ([9931115](https://github.com/bdronneau/memoriesbox/commit/9931115515fc254031af8cad5806924673e09b82))
+
 ## [2.1.0](https://github.com/bdronneau/memoriesbox/compare/v2.0.17...v2.1.0) (2026-09-14)
 
 
