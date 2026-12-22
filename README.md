@@ -55,7 +55,13 @@ docker run --rm --entrypoint migrate bdronneau/memoriesbox:<version> -database "
 
 ### Security
 
-There is **no authentication**: put the application behind a proxy that handles it. The interface under `/add` does a `POST` on `/api/memories/add`, cross-origin requests from browsers are rejected. You can disable it with `MEMORIESBOX_FEAT_ADD_MEMORY=false`
+Everyone shares one password, `MEMORIESBOX_AUTH_PASSWORD`. It is required and must have at least 16 characters: generate a random one, for example with `openssl rand -base64 24`.
+
+- A login lasts 30 days, in a signed cookie. Changing the password ends every session.
+- The application does not limit login attempts: do it in the proxy, on `POST /login`.
+- `/login`, `/static/` and the probes are the only routes open without a session.
+- The cookie is only sent over HTTPS. Chrome also accepts it on `http://localhost`.
+- You can disable the interface to add a memory with `MEMORIESBOX_FEAT_ADD_MEMORY=false`
 
 ## Credits
 

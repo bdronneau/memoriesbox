@@ -1,11 +1,5 @@
 {{define "memory_add"}}
-{{with .Errors}}
-<div class="notification is-danger" role="alert">
-  {{range .}}
-  <p>{{.}}</p>
-  {{end}}
-</div>
-{{end}}
+{{template "errors" .}}
 
 <form method="POST" action="/api/memories/add">
   <div class="field">

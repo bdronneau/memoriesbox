@@ -1,0 +1,19 @@
+<!-- This is open source check https://github.com/bdronneau/memoriesbox/ -->
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+    {{template "head" .}}
+    <body>
+      <section class="hero is-success is-fullheight">
+        {{template "navbar" .}}
+
+        <!-- Hero content: will be in the middle -->
+        <div class="hero-body">
+          <div class="container has-text-centered">
+            {{template "login" .}}
+          </div>
+        </div>
+
+        {{template "footer" .}}
+      </section>
+    </body>
+</html>

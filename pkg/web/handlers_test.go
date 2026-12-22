@@ -23,10 +23,13 @@ import (
 
 var errDatabase = errors.New("password authentication failed for user secret")
 
-func newTestApp(t *testing.T, featAddMemory bool) (http.Handler, *mocks.Repositories) {
+const testPassword = "correct horse battery"
+
+// newAnonymousApp serves the requests as they are, without a session.
+func newAnonymousApp(t *testing.T, featAddMemory bool) (*App, *mocks.Repositories) {
 	t.Helper()
 
-	address, debug, port := "localhost", false, 1080
+	address, debug, port, password := "localhost", false, 1080, testPassword
 	repoApp := mocks.NewRepositories(gomock.NewController(t))
 
 	webApp, err := New(Config{
@@ -34,10 +37,23 @@ func newTestApp(t *testing.T, featAddMemory bool) (http.Handler, *mocks.Reposito
 		debug:         &debug,
 		port:          &port,
 		featAddMemory: &featAddMemory,
+		authPassword:  &password,
 	}, os.DirFS("../../cmd/webapp"), repoApp)
 	require.NoError(t, err)
 
-	return webApp.Handler(), repoApp
+	return webApp, repoApp
+}
+
+// newTestApp adds a valid session to every request.
+func newTestApp(t *testing.T, featAddMemory bool) (http.Handler, *mocks.Repositories) {
+	t.Helper()
+
+	webApp, repoApp := newAnonymousApp(t, featAddMemory)
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.AddCookie(newSessionCookie(webApp.auth.newSession(time.Now().Add(time.Hour)), 0))
+		webApp.Handler().ServeHTTP(w, r)
+	}), repoApp
 }
 
 func get(handler http.Handler, path string) *httptest.ResponseRecorder {

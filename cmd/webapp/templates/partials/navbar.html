@@ -7,13 +7,16 @@
         <a class="navbar-item">
           <img src="/static/android-chrome-192x192.png" alt="Logo">
         </a>
+        {{if .Private}}
         <span class="navbar-burger has-text-dark" data-target="navbarMenuHeroC">
           <span></span>
           <span></span>
           <span></span>
           <span></span>
         </span>
+        {{end}}
       </div>
+      {{if .Private}}
       <div id="navbarMenuHeroC" class="navbar-menu">
         <div class="navbar-end">
           <a class="navbar-item" href="/">
@@ -24,8 +27,12 @@
             <i class="fa-solid fa-plus"></i> Add
           </a>
           {{end}}
+          <form class="navbar-item" method="POST" action="/logout">
+            <button type="submit" class="button is-small is-dark">Logout</button>
+          </form>
         </div>
       </div>
+      {{end}}
     </div>
   </header>
 </div>

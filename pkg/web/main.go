@@ -30,6 +30,7 @@ const (
 // App of package
 type App struct {
 	repositories  repositories.App
+	auth          authenticator
 	echo          *echo.Echo
 	listenAddress string
 	version       string
@@ -41,6 +42,7 @@ type Config struct {
 	debug         *bool
 	port          *int
 	featAddMemory *bool
+	authPassword  *string
 }
 
 func GetConfig(fs *flag.FlagSet) Config {
@@ -49,11 +51,17 @@ func GetConfig(fs *flag.FlagSet) Config {
 		debug:         fs.Bool("api-debug", false, "Expose internal errors in API responses"),
 		port:          fs.Int("api-port", 1080, "API Port"),
 		featAddMemory: fs.Bool("feat-add-memory", true, "Interface to add memory"),
+		authPassword:  fs.String("auth-password", "", "Password shared by every user, 16 characters at least"),
 	}
 }
 
 // New configures the routes, files holds the templates and static directories.
 func New(config Config, files fs.FS, repoApp repositories.App) (*App, error) {
+	auth, err := newAuthenticator(*config.authPassword)
+	if err != nil {
+		return nil, err
+	}
+
 	tpl, err := template.ParseFS(files, "templates/partials/*.html", "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
@@ -66,6 +74,7 @@ func New(config Config, files fs.FS, repoApp repositories.App) (*App, error) {
 
 	app := &App{
 		repositories:  repoApp,
+		auth:          auth,
 		listenAddress: net.JoinHostPort(*config.address, strconv.Itoa(*config.port)),
 		version:       cmp.Or(os.Getenv("APP_VERSION"), "development"),
 		featAddMemory: *config.featAddMemory,
@@ -84,17 +93,23 @@ func New(config Config, files fs.FS, repoApp repositories.App) (*App, error) {
 	}))
 	e.Use(middleware.Recover())
 	e.Use(echo.WrapMiddleware(http.NewCrossOriginProtection().Handler))
+	e.Use(middleware.BodyLimit(maxBodySize))
 
 	e.GET("/probes/ready", app.readyHandler)
 	e.GET("/probes/live", app.liveHandler)
-	e.GET("/version", app.versionHandler)
 	e.StaticFS("/static", static)
-	e.GET("/api/memories/count", app.countMemories)
-	e.GET("/", app.getMemory)
+	e.GET("/login", app.loginPage)
+	e.POST("/login", app.login)
+	e.POST("/logout", app.logout)
+
+	private := e.Group("", app.requireSession)
+	private.GET("/version", app.versionHandler)
+	private.GET("/api/memories/count", app.countMemories)
+	private.GET("/", app.getMemory)
 
 	if app.featAddMemory {
-		e.POST("/api/memories/add", app.addAPIMemory, middleware.BodyLimit(maxBodySize))
-		e.GET("/add", app.addMemory)
+		private.POST("/api/memories/add", app.addAPIMemory)
+		private.GET("/add", app.addMemory)
 	}
 
 	app.echo = e

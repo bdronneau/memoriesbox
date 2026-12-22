@@ -26,7 +26,9 @@ type page struct {
 	Memory models.Memory
 	Form   memoryForm
 	Errors []string
-	CanAdd bool
+	// Private is set on the pages behind the login.
+	Private bool
+	CanAdd  bool
 }
 
 type memoryForm struct {
@@ -67,7 +69,7 @@ func (a *App) getMemory(c *echo.Context) error {
 		return fmt.Errorf("get a random memory: %w", err)
 	}
 
-	return c.Render(http.StatusOK, "index.html", page{Title: "Shuffle", Memory: memory, CanAdd: a.featAddMemory})
+	return c.Render(http.StatusOK, "index.html", page{Title: "Shuffle", Memory: memory, Private: true, CanAdd: a.featAddMemory})
 }
 
 func (a *App) addMemory(c *echo.Context) error {
@@ -75,11 +77,8 @@ func (a *App) addMemory(c *echo.Context) error {
 }
 
 func (a *App) addAPIMemory(c *echo.Context) error {
-	if _, err := c.FormValues(); err != nil {
-		if echo.StatusCode(err) != 0 {
-			return err
-		}
-		return echo.ErrBadRequest.Wrap(err)
+	if err := parseForm(c); err != nil {
+		return err
 	}
 
 	// PostFormValue ignores the query string, which the body limit does not cover.
@@ -101,8 +100,18 @@ func (a *App) addAPIMemory(c *echo.Context) error {
 	return c.Redirect(http.StatusSeeOther, "/")
 }
 
+// parseForm reads the whole body, so that its errors are not mistaken for missing values.
+func parseForm(c *echo.Context) error {
+	_, err := c.FormValues()
+	if err != nil && echo.StatusCode(err) == 0 {
+		return echo.ErrBadRequest.Wrap(err)
+	}
+
+	return err
+}
+
 func (a *App) renderForm(c *echo.Context, status int, form memoryForm, validationErrors []string) error {
-	return c.Render(status, "memory_add.html", page{Title: "Add", Form: form, Errors: validationErrors, CanAdd: a.featAddMemory})
+	return c.Render(status, "memory_add.html", page{Title: "Add", Form: form, Errors: validationErrors, Private: true, CanAdd: a.featAddMemory})
 }
 
 func validateText(name, value string, maxLength int) []string {
