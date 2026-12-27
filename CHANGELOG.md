@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.3.0](https://github.com/bdronneau/memoriesbox/compare/v2.2.0...v2.3.0) (2026-12-27)
+
+
+### 🚀 Features
+
+* redesign the pages ([ca21529](https://github.com/bdronneau/memoriesbox/commit/ca2152997eed3b55d6c9824ef99f5049ab6de37d))
+
+
+### 🛠️ Refactor
+
+* apply the go-review rules ([2010e54](https://github.com/bdronneau/memoriesbox/commit/2010e54744990234107c796d2d0fe01571b7a189))
+
 ## [2.2.0](https://github.com/bdronneau/memoriesbox/compare/v2.1.0...v2.2.0) (2026-12-22)
 
 
