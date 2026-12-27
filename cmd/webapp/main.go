@@ -30,13 +30,13 @@ func main() {
 }
 
 func run() error {
-	fs := flag.NewFlagSet("memoriesbox", flag.ContinueOnError)
+	flagSet := flag.NewFlagSet("memoriesbox", flag.ContinueOnError)
 
-	dbConfig := db.GetConfig(fs)
-	webConfig := web.GetConfig(fs)
-	loggerConfig := logger.GetConfig(fs)
+	dbConfig := db.GetConfig(flagSet)
+	webConfig := web.GetConfig(flagSet)
+	loggerConfig := logger.GetConfig(flagSet)
 
-	if err := ff.Parse(fs, os.Args[1:], ff.WithEnvVarPrefix("MEMORIESBOX")); err != nil {
+	if err := ff.Parse(flagSet, os.Args[1:], ff.WithEnvVarPrefix("MEMORIESBOX")); err != nil {
 		return fmt.Errorf("parse configuration: %w", err)
 	}
 

@@ -11,7 +11,9 @@ import (
 )
 
 func TestNewSimpleResponse(t *testing.T) {
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	t.Parallel()
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 
 	require.NoError(t, NewSimpleResponse(echo.New().NewContext(req, rec), http.StatusOK, "test message"))

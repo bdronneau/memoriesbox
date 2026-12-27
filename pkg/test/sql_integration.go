@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// NewDatabase recreates the database name, applies the migrations and returns a connection pool closed with the test.
+// NewDatabase drops the database name when it exists.
 func NewDatabase(t *testing.T, name string) *sql.DB {
 	t.Helper()
 
@@ -38,11 +38,11 @@ func NewDatabase(t *testing.T, name string) *sql.DB {
 func open(t *testing.T, name string) *sql.DB {
 	t.Helper()
 
-	db, err := sql.Open("pgx", uri("postgres", name))
+	database, err := sql.Open("pgx", uri("postgres", name))
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
+	t.Cleanup(func() { _ = database.Close() })
 
-	return db
+	return database
 }
 
 func uri(scheme, name string) string {

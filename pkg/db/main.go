@@ -30,38 +30,39 @@ type Config struct {
 	sslMode  *string
 }
 
-func GetConfig(fs *flag.FlagSet) Config {
+func GetConfig(flagSet *flag.FlagSet) Config {
 	return Config{
-		host:     fs.String("db-host", "localhost", "DB Hostname"),
-		user:     fs.String("db-user", "memoriesbox", "DB User"),
-		name:     fs.String("db-name", "memoriesbox", "DB Name"),
-		sslMode:  fs.String("db-ssl", "prefer", "DB SSLMode"),
-		password: fs.String("db-password", "memoriesbox", "DB Password"),
-		port:     fs.Int("db-port", 5432, "DB Port"),
+		host:     flagSet.String("db-host", "localhost", "DB Hostname"),
+		user:     flagSet.String("db-user", "memoriesbox", "DB User"),
+		name:     flagSet.String("db-name", "memoriesbox", "DB Name"),
+		sslMode:  flagSet.String("db-ssl", "prefer", "DB SSLMode"),
+		password: flagSet.String("db-password", "memoriesbox", "DB Password"),
+		port:     flagSet.Int("db-port", 5432, "DB Port"),
 	}
 }
 
-// New opens the connection pool and checks that the database answers.
 func New(ctx context.Context, config Config) (*sql.DB, error) {
 	if strings.TrimSpace(*config.host) == "" {
 		return nil, ErrNoHost
 	}
 
-	db, err := sql.Open("pgx", config.uri())
+	database, err := sql.Open("pgx", config.uri())
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(maxOpenConns)
+
+	database.SetMaxOpenConns(maxOpenConns)
 
 	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
 	defer cancel()
 
-	if err := db.PingContext(ctx); err != nil {
-		_ = db.Close()
+	if err := database.PingContext(ctx); err != nil {
+		_ = database.Close()
+
 		return nil, err
 	}
 
-	return db, nil
+	return database, nil
 }
 
 func (c Config) uri() string {

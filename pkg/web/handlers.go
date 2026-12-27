@@ -39,7 +39,8 @@ type memoryForm struct {
 
 func (a *App) readyHandler(c *echo.Context) error {
 	if err := a.repositories.PingDB(c.Request().Context()); err != nil {
-		slog.Error("Unable to ping the database", "error", err)
+		slog.Error("Ping database", "error", err)
+
 		return NewSimpleResponse(c, http.StatusServiceUnavailable, "DB is not available")
 	}
 
@@ -127,17 +128,17 @@ func validateText(name, value string, maxLength int) []string {
 	}
 }
 
-func (f memoryForm) validate() (time.Time, []string) {
+func (mf memoryForm) validate() (time.Time, []string) {
 	var validationErrors []string
 
-	validationErrors = append(validationErrors, validateText("quote", f.Quote, maxQuoteLength)...)
-	validationErrors = append(validationErrors, validateText("author", f.Author, maxAuthorLength)...)
+	validationErrors = append(validationErrors, validateText("quote", mf.Quote, maxQuoteLength)...)
+	validationErrors = append(validationErrors, validateText("author", mf.Author, maxAuthorLength)...)
 
-	if f.Date == "" {
+	if mf.Date == "" {
 		return time.Time{}, append(validationErrors, "No date")
 	}
 
-	date, err := time.Parse(time.DateOnly, f.Date)
+	date, err := time.Parse(time.DateOnly, mf.Date)
 	if err != nil {
 		validationErrors = append(validationErrors, "Date invalid format")
 	}

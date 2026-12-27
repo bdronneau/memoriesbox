@@ -25,7 +25,6 @@ var errDatabase = errors.New("password authentication failed for user secret")
 
 const testPassword = "correct horse battery"
 
-// newAnonymousApp serves the requests as they are, without a session.
 func newAnonymousApp(t *testing.T, featAddMemory bool) (*App, *mocks.Repositories) {
 	t.Helper()
 
@@ -56,16 +55,21 @@ func newTestApp(t *testing.T, featAddMemory bool) (http.Handler, *mocks.Reposito
 	}), repoApp
 }
 
-func get(handler http.Handler, path string) *httptest.ResponseRecorder {
+func get(t *testing.T, handler http.Handler, path string) *httptest.ResponseRecorder {
+	t.Helper()
+
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 
 	return rec
 }
 
-func postMemory(handler http.Handler, form url.Values, headers map[string]string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/api/memories/add", strings.NewReader(form.Encode()))
+func postMemory(t *testing.T, handler http.Handler, form url.Values, headers map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/memories/add", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
 	for name, value := range headers {
 		req.Header.Set(name, value)
 	}
@@ -77,7 +81,11 @@ func postMemory(handler http.Handler, form url.Values, headers map[string]string
 }
 
 func TestGetMemory(t *testing.T) {
+	t.Parallel()
+
 	t.Run("memory", func(t *testing.T) {
+		t.Parallel()
+
 		handler, repoApp := newTestApp(t, true)
 		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{
 			Author:  "John Doe",
@@ -85,7 +93,7 @@ func TestGetMemory(t *testing.T) {
 			Append:  "2022-01-01",
 		}, nil)
 
-		rec := get(handler, "/")
+		rec := get(t, handler, "/")
 
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Contains(t, rec.Body.String(), "John Doe")
@@ -94,20 +102,24 @@ func TestGetMemory(t *testing.T) {
 	})
 
 	t.Run("empty box", func(t *testing.T) {
+		t.Parallel()
+
 		handler, repoApp := newTestApp(t, true)
 		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, repositories.ErrNoMemory)
 
-		rec := get(handler, "/")
+		rec := get(t, handler, "/")
 
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Contains(t, rec.Body.String(), "No memory yet")
 	})
 
 	t.Run("database error is not exposed", func(t *testing.T) {
+		t.Parallel()
+
 		handler, repoApp := newTestApp(t, true)
 		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, errDatabase)
 
-		rec := get(handler, "/")
+		rec := get(t, handler, "/")
 
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.NotContains(t, rec.Body.String(), "secret")
@@ -115,24 +127,28 @@ func TestGetMemory(t *testing.T) {
 }
 
 func TestProbes(t *testing.T) {
+	t.Parallel()
+
 	handler, repoApp := newTestApp(t, true)
 
-	rec := get(handler, "/probes/live")
+	rec := get(t, handler, "/probes/live")
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), "I'm live good")
 
 	repoApp.EXPECT().PingDB(gomock.Any()).Return(nil)
-	assert.Equal(t, http.StatusOK, get(handler, "/probes/ready").Code)
+	assert.Equal(t, http.StatusOK, get(t, handler, "/probes/ready").Code)
 
 	repoApp.EXPECT().PingDB(gomock.Any()).Return(errDatabase)
-	assert.Equal(t, http.StatusServiceUnavailable, get(handler, "/probes/ready").Code)
+	assert.Equal(t, http.StatusServiceUnavailable, get(t, handler, "/probes/ready").Code)
 }
 
 func TestCountMemories(t *testing.T) {
+	t.Parallel()
+
 	handler, repoApp := newTestApp(t, true)
 	repoApp.EXPECT().CountMemories(gomock.Any()).Return(int64(2), nil)
 
-	rec := get(handler, "/api/memories/count")
+	rec := get(t, handler, "/api/memories/count")
 
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "2", rec.Body.String())
@@ -141,65 +157,80 @@ func TestCountMemories(t *testing.T) {
 func TestVersion(t *testing.T) {
 	t.Setenv("APP_VERSION", "")
 	handler, _ := newTestApp(t, true)
-	assert.Equal(t, "development", get(handler, "/version").Body.String())
+	assert.Equal(t, "development", get(t, handler, "/version").Body.String())
 
 	t.Setenv("APP_VERSION", "v1.2.3")
 	handler, _ = newTestApp(t, true)
-	assert.Equal(t, "v1.2.3", get(handler, "/version").Body.String())
+	assert.Equal(t, "v1.2.3", get(t, handler, "/version").Body.String())
 }
 
 func TestStatic(t *testing.T) {
+	t.Parallel()
+
 	handler, _ := newTestApp(t, true)
 
-	assert.Equal(t, http.StatusOK, get(handler, "/static/favicon.ico").Code)
-	assert.Equal(t, http.StatusNotFound, get(handler, "/static/missing.ico").Code)
+	assert.Equal(t, http.StatusOK, get(t, handler, "/static/favicon.ico").Code)
+	assert.Equal(t, http.StatusNotFound, get(t, handler, "/static/missing.ico").Code)
 }
 
 func TestAddMemory(t *testing.T) {
+	t.Parallel()
+
 	valid := url.Values{"author": {" John "}, "date": {"2022-12-12"}, "quote": {"Hello"}}
 	date := time.Date(2022, 12, 12, 0, 0, 0, 0, time.UTC)
 
 	t.Run("created", func(t *testing.T) {
+		t.Parallel()
+
 		handler, repoApp := newTestApp(t, true)
 		repoApp.EXPECT().AddMemory(gomock.Any(), "Hello", "John", date).Return(nil)
 
-		rec := postMemory(handler, valid, map[string]string{"Sec-Fetch-Site": "same-origin"})
+		rec := postMemory(t, handler, valid, map[string]string{"Sec-Fetch-Site": "same-origin"})
 
 		assert.Equal(t, http.StatusSeeOther, rec.Code)
 		assert.Equal(t, "/", rec.Header().Get("Location"))
 	})
 
 	t.Run("database error is not exposed", func(t *testing.T) {
+		t.Parallel()
+
 		handler, repoApp := newTestApp(t, true)
 		repoApp.EXPECT().AddMemory(gomock.Any(), "Hello", "John", date).Return(errDatabase)
 
-		rec := postMemory(handler, valid, nil)
+		rec := postMemory(t, handler, valid, nil)
 
 		assert.Equal(t, http.StatusInternalServerError, rec.Code)
 		assert.NotContains(t, rec.Body.String(), "secret")
 	})
 
 	t.Run("cross-origin", func(t *testing.T) {
+		t.Parallel()
+
 		handler, _ := newTestApp(t, true)
 
-		assert.Equal(t, http.StatusForbidden, postMemory(handler, valid, map[string]string{"Sec-Fetch-Site": "cross-site"}).Code)
-		assert.Equal(t, http.StatusForbidden, postMemory(handler, valid, map[string]string{"Origin": "https://evil.example"}).Code)
+		assert.Equal(t, http.StatusForbidden, postMemory(t, handler, valid, map[string]string{"Sec-Fetch-Site": "cross-site"}).Code)
+		assert.Equal(t, http.StatusForbidden, postMemory(t, handler, valid, map[string]string{"Origin": "https://evil.example"}).Code)
 	})
 
 	t.Run("too large", func(t *testing.T) {
+		t.Parallel()
+
 		handler, _ := newTestApp(t, true)
 
-		rec := postMemory(handler, url.Values{"quote": {strings.Repeat("a", maxBodySize)}}, nil)
+		rec := postMemory(t, handler, url.Values{"quote": {strings.Repeat("a", maxBodySize)}}, nil)
 
 		assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 	})
 
 	t.Run("too large without content length", func(t *testing.T) {
+		t.Parallel()
+
 		handler, _ := newTestApp(t, true)
 
 		body := url.Values{"quote": {strings.Repeat("a", maxBodySize)}}.Encode()
-		req := httptest.NewRequest(http.MethodPost, "/api/memories/add?"+valid.Encode(), io.MultiReader(strings.NewReader(body)))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/memories/add?"+valid.Encode(), io.MultiReader(strings.NewReader(body)))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
@@ -207,10 +238,13 @@ func TestAddMemory(t *testing.T) {
 	})
 
 	t.Run("query string is ignored", func(t *testing.T) {
+		t.Parallel()
+
 		handler, _ := newTestApp(t, true)
 
-		req := httptest.NewRequest(http.MethodPost, "/api/memories/add?"+valid.Encode(), nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/memories/add?"+valid.Encode(), nil)
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
@@ -218,17 +252,22 @@ func TestAddMemory(t *testing.T) {
 	})
 
 	t.Run("multipart", func(t *testing.T) {
+		t.Parallel()
+
 		handler, repoApp := newTestApp(t, true)
 		repoApp.EXPECT().AddMemory(gomock.Any(), "Hello", "John", date).Return(nil)
 
 		var body bytes.Buffer
+
 		writer := multipart.NewWriter(&body)
 		for name := range valid {
 			require.NoError(t, writer.WriteField(name, valid.Get(name)))
 		}
+
 		require.NoError(t, writer.Close())
-		req := httptest.NewRequest(http.MethodPost, "/api/memories/add", &body)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/memories/add", &body)
 		req.Header.Set("Content-Type", writer.FormDataContentType())
+
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
@@ -236,10 +275,13 @@ func TestAddMemory(t *testing.T) {
 	})
 
 	t.Run("malformed body", func(t *testing.T) {
+		t.Parallel()
+
 		handler, _ := newTestApp(t, true)
 
-		req := httptest.NewRequest(http.MethodPost, "/api/memories/add", strings.NewReader("quote=%zz"))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/memories/add", strings.NewReader("quote=%zz"))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
@@ -247,16 +289,20 @@ func TestAddMemory(t *testing.T) {
 	})
 
 	t.Run("disabled", func(t *testing.T) {
+		t.Parallel()
+
 		handler, repoApp := newTestApp(t, false)
 		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, repositories.ErrNoMemory)
 
-		assert.Equal(t, http.StatusNotFound, get(handler, "/add").Code)
-		assert.Equal(t, http.StatusNotFound, postMemory(handler, valid, nil).Code)
-		assert.NotContains(t, get(handler, "/").Body.String(), `href="/add"`)
+		assert.Equal(t, http.StatusNotFound, get(t, handler, "/add").Code)
+		assert.Equal(t, http.StatusNotFound, postMemory(t, handler, valid, nil).Code)
+		assert.NotContains(t, get(t, handler, "/").Body.String(), `href="/add"`)
 	})
 }
 
 func TestAddMemoryValidation(t *testing.T) {
+	t.Parallel()
+
 	testCases := map[string]struct {
 		form     url.Values
 		expected []string
@@ -288,17 +334,21 @@ func TestAddMemoryValidation(t *testing.T) {
 		},
 	}
 
-	for name, tc := range testCases {
+	for name, testCase := range testCases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			handler, _ := newTestApp(t, true)
 
-			rec := postMemory(handler, tc.form, nil)
+			rec := postMemory(t, handler, testCase.form, nil)
 
 			assert.Equal(t, http.StatusBadRequest, rec.Code)
-			for _, expected := range tc.expected {
+
+			for _, expected := range testCase.expected {
 				assert.Contains(t, rec.Body.String(), expected)
 			}
-			for _, absent := range tc.absent {
+
+			for _, absent := range testCase.absent {
 				assert.NotContains(t, rec.Body.String(), absent)
 			}
 		})

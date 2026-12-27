@@ -13,8 +13,6 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/bdronneau/memoriesbox/pkg/repositories"
-
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 )
@@ -27,9 +25,8 @@ const (
 		"base-uri 'none'; frame-ancestors 'none'"
 )
 
-// App of package
 type App struct {
-	repositories  repositories.App
+	repositories  repository
 	auth          authenticator
 	echo          *echo.Echo
 	listenAddress string
@@ -45,18 +42,17 @@ type Config struct {
 	authPassword  *string
 }
 
-func GetConfig(fs *flag.FlagSet) Config {
+func GetConfig(flagSet *flag.FlagSet) Config {
 	return Config{
-		address:       fs.String("api-address", "localhost", "API address"),
-		debug:         fs.Bool("api-debug", false, "Expose internal errors in API responses"),
-		port:          fs.Int("api-port", 1080, "API Port"),
-		featAddMemory: fs.Bool("feat-add-memory", true, "Interface to add memory"),
-		authPassword:  fs.String("auth-password", "", "Password shared by every user, 16 characters at least"),
+		address:       flagSet.String("api-address", "localhost", "API address"),
+		debug:         flagSet.Bool("api-debug", false, "Expose internal errors in API responses"),
+		port:          flagSet.Int("api-port", 1080, "API Port"),
+		featAddMemory: flagSet.Bool("feat-add-memory", true, "Interface to add memory"),
+		authPassword:  flagSet.String("auth-password", "", "Password shared by every user, 16 characters at least"),
 	}
 }
 
-// New configures the routes, files holds the templates and static directories.
-func New(config Config, files fs.FS, repoApp repositories.App) (*App, error) {
+func New(config Config, files fs.FS, repoApp repository) (*App, error) {
 	auth, err := newAuthenticator(*config.authPassword)
 	if err != nil {
 		return nil, err
@@ -80,29 +76,29 @@ func New(config Config, files fs.FS, repoApp repositories.App) (*App, error) {
 		featAddMemory: *config.featAddMemory,
 	}
 
-	e := echo.New()
-	e.Logger = slog.Default()
-	e.HTTPErrorHandler = errorHandler(*config.debug)
-	e.Renderer = &echo.TemplateRenderer{Template: tpl}
+	router := echo.New()
+	router.Logger = slog.Default()
+	router.HTTPErrorHandler = errorHandler(*config.debug)
+	router.Renderer = &echo.TemplateRenderer{Template: tpl}
 
-	e.Use(middleware.SecureWithConfig(middleware.SecureConfig{
+	router.Use(middleware.SecureWithConfig(middleware.SecureConfig{
 		ContentTypeNosniff:    "nosniff",
 		XFrameOptions:         "DENY",
 		ContentSecurityPolicy: contentSecurityPolicy,
 		ReferrerPolicy:        "same-origin",
 	}))
-	e.Use(middleware.Recover())
-	e.Use(echo.WrapMiddleware(http.NewCrossOriginProtection().Handler))
-	e.Use(middleware.BodyLimit(maxBodySize))
+	router.Use(middleware.Recover())
+	router.Use(echo.WrapMiddleware(http.NewCrossOriginProtection().Handler))
+	router.Use(middleware.BodyLimit(maxBodySize))
 
-	e.GET("/probes/ready", app.readyHandler)
-	e.GET("/probes/live", app.liveHandler)
-	e.StaticFS("/static", static)
-	e.GET("/login", app.loginPage)
-	e.POST("/login", app.login)
-	e.POST("/logout", app.logout)
+	router.GET("/probes/ready", app.readyHandler)
+	router.GET("/probes/live", app.liveHandler)
+	router.StaticFS("/static", static)
+	router.GET("/login", app.loginPage)
+	router.POST("/login", app.login)
+	router.POST("/logout", app.logout)
 
-	private := e.Group("", app.requireSession)
+	private := router.Group("", app.requireSession)
 	private.GET("/version", app.versionHandler)
 	private.GET("/api/memories/count", app.countMemories)
 	private.GET("/", app.getMemory)
@@ -112,7 +108,7 @@ func New(config Config, files fs.FS, repoApp repositories.App) (*App, error) {
 		private.GET("/add", app.addMemory)
 	}
 
-	app.echo = e
+	app.echo = router
 
 	return app, nil
 }
@@ -130,7 +126,6 @@ func errorHandler(expose bool) echo.HTTPErrorHandler {
 	}
 }
 
-// Handler returns the HTTP handler serving every route.
 func (a *App) Handler() http.Handler {
 	return a.echo
 }

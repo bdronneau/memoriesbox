@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+//nolint:paralleltest // Changes time.Local, shared by the whole process.
 func TestMemories(t *testing.T) {
 	if testing.Short() {
 		t.Skip("needs PostgreSQL")
@@ -18,6 +19,7 @@ func TestMemories(t *testing.T) {
 	// West of UTC, midnight UTC is still the previous day.
 	local := time.Local
 	time.Local = time.FixedZone("west", -5*60*60)
+
 	t.Cleanup(func() { time.Local = local })
 
 	ctx := t.Context()

@@ -16,12 +16,16 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
-func send(handler http.Handler, method, path, body string, headers map[string]string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, path, strings.NewReader(body))
+func send(t *testing.T, handler http.Handler, method, path, body string, headers map[string]string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+
+	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
 	for name, value := range headers {
 		req.Header.Set(name, value)
 	}
+
 	for _, cookie := range cookies {
 		req.AddCookie(cookie)
 	}
@@ -33,10 +37,12 @@ func send(handler http.Handler, method, path, body string, headers map[string]st
 }
 
 func TestLogin(t *testing.T) {
+	t.Parallel()
+
 	webApp, repoApp := newAnonymousApp(t, true)
 	handler := webApp.Handler()
 
-	rec := send(handler, http.MethodPost, "/login", url.Values{"password": {testPassword}}.Encode(), nil)
+	rec := send(t, handler, http.MethodPost, "/login", url.Values{"password": {testPassword}}.Encode(), nil)
 
 	assert.Equal(t, http.StatusSeeOther, rec.Code)
 	assert.Equal(t, "/", rec.Header().Get("Location"))
@@ -51,11 +57,12 @@ func TestLogin(t *testing.T) {
 	assert.Equal(t, http.SameSiteLaxMode, cookies[0].SameSite)
 
 	repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, repositories.ErrNoMemory)
-	rec = send(handler, http.MethodGet, "/", "", nil, cookies[0])
+
+	rec = send(t, handler, http.MethodGet, "/", "", nil, cookies[0])
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 
-	rec = send(handler, http.MethodPost, "/logout", "", nil, cookies[0])
+	rec = send(t, handler, http.MethodPost, "/logout", "", nil, cookies[0])
 	assert.Equal(t, "/login", rec.Header().Get("Location"))
 	cookies = rec.Result().Cookies()
 	require.Len(t, cookies, 1)
@@ -67,6 +74,8 @@ func TestLogin(t *testing.T) {
 }
 
 func TestLoginRefused(t *testing.T) {
+	t.Parallel()
+
 	webApp, _ := newAnonymousApp(t, true)
 	valid := url.Values{"password": {testPassword}}.Encode()
 
@@ -83,17 +92,21 @@ func TestLoginRefused(t *testing.T) {
 		"too large":       {path: "/login", body: valid + "&a=" + strings.Repeat("a", maxBodySize), status: http.StatusRequestEntityTooLarge},
 	}
 
-	for name, tc := range testCases {
+	for name, testCase := range testCases {
 		t.Run(name, func(t *testing.T) {
-			rec := send(webApp.Handler(), http.MethodPost, tc.path, tc.body, tc.headers)
+			t.Parallel()
 
-			assert.Equal(t, tc.status, rec.Code)
+			rec := send(t, webApp.Handler(), http.MethodPost, testCase.path, testCase.body, testCase.headers)
+
+			assert.Equal(t, testCase.status, rec.Code)
 			assert.Empty(t, rec.Result().Cookies())
 		})
 	}
 }
 
 func TestPrivateRoutes(t *testing.T) {
+	t.Parallel()
+
 	webApp, _ := newAnonymousApp(t, true)
 	other, err := newAuthenticator("another long password")
 	require.NoError(t, err)
@@ -122,13 +135,15 @@ func TestPrivateRoutes(t *testing.T) {
 	// The mock has no expectation: reaching the database fails the test.
 	for name, session := range sessions {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			for _, route := range routes {
 				body := "author=John&date=2022-12-12&quote=Hello"
 
-				rec := send(webApp.Handler(), route.method, route.path, body, nil, newSessionCookie(session, 0))
+				rec := send(t, webApp.Handler(), route.method, route.path, body, nil, newSessionCookie(session, 0))
 				assert.Equal(t, http.StatusUnauthorized, rec.Code, route.path)
 
-				rec = send(webApp.Handler(), route.method, route.path, body, map[string]string{"Accept": "text/html,*/*"}, newSessionCookie(session, 0))
+				rec = send(t, webApp.Handler(), route.method, route.path, body, map[string]string{"Accept": "text/html,*/*"}, newSessionCookie(session, 0))
 				assert.Equal(t, http.StatusSeeOther, rec.Code, route.path)
 				assert.Equal(t, "/login", rec.Header().Get("Location"), route.path)
 			}
@@ -137,26 +152,30 @@ func TestPrivateRoutes(t *testing.T) {
 }
 
 func TestPublicRoutes(t *testing.T) {
+	t.Parallel()
+
 	webApp, repoApp := newAnonymousApp(t, true)
 	repoApp.EXPECT().PingDB(gomock.Any()).Return(nil)
 
 	for _, path := range []string{"/login", "/static/navbar.js", "/probes/live", "/probes/ready"} {
-		assert.Equal(t, http.StatusOK, send(webApp.Handler(), http.MethodGet, path, "", nil).Code, path)
+		assert.Equal(t, http.StatusOK, send(t, webApp.Handler(), http.MethodGet, path, "", nil).Code, path)
 	}
 
-	assert.Equal(t, http.StatusUnauthorized, send(webApp.Handler(), http.MethodGet, "/missing", "", nil).Code)
+	assert.Equal(t, http.StatusUnauthorized, send(t, webApp.Handler(), http.MethodGet, "/missing", "", nil).Code)
 
-	rec := send(webApp.Handler(), http.MethodGet, "/login", "", nil)
+	rec := send(t, webApp.Handler(), http.MethodGet, "/login", "", nil)
 	assert.NotContains(t, rec.Body.String(), "/logout")
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
 	assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
 	assert.Contains(t, rec.Header().Get("Content-Security-Policy"), "default-src 'none'; script-src 'self';")
 
-	assert.Empty(t, send(webApp.Handler(), http.MethodGet, "/logout", "", nil).Result().Cookies())
+	assert.Empty(t, send(t, webApp.Handler(), http.MethodGet, "/logout", "", nil).Result().Cookies())
 }
 
 func TestShortPasswordIsRefused(t *testing.T) {
+	t.Parallel()
+
 	_, err := newAuthenticator("sixteen letters!")
 	require.NoError(t, err)
 

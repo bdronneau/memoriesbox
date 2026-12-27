@@ -10,11 +10,13 @@ import (
 )
 
 func TestURIKeepsSpecialCharacters(t *testing.T) {
+	t.Parallel()
+
 	password := `p@ss/w:rd?#%&=+ é`
 
-	fs := flag.NewFlagSet("test", flag.ContinueOnError)
-	config := GetConfig(fs)
-	require.NoError(t, fs.Parse([]string{"-db-host", "pg.example", "-db-port", "5433", "-db-user", "me@home", "-db-name", "box", "-db-password", password}))
+	flagSet := flag.NewFlagSet("test", flag.ContinueOnError)
+	config := GetConfig(flagSet)
+	require.NoError(t, flagSet.Parse([]string{"-db-host", "pg.example", "-db-port", "5433", "-db-user", "me@home", "-db-name", "box", "-db-password", password}))
 
 	parsed, err := pgx.ParseConfig(config.uri())
 	require.NoError(t, err)

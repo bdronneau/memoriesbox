@@ -111,6 +111,7 @@ func (a *App) login(c *echo.Context) error {
 
 	if !a.auth.checkPassword(c.Request().PostFormValue("password")) {
 		slog.Warn("Login failed")
+
 		return renderLogin(c, http.StatusUnauthorized, []string{"Wrong password"})
 	}
 

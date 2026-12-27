@@ -50,17 +50,17 @@ go-mocks:
 ## go-tests: run test on golang
 .PHONY: go-tests
 go-tests:
-	go test -cover $(PACKAGES)
+	go test -race -cover $(PACKAGES)
 
 ## go-tests-coverage: run test on golang with cover output
 .PHONY: go-tests-coverage
 go-tests-coverage:
-	go test -coverprofile=cover.out $(PACKAGES) && go tool cover -html=cover.out
+	go test -race -coverprofile=cover.out $(PACKAGES) && go tool cover -html=cover.out
 
 ## go-tests-dbless: run test without DB
 .PHONY: go-tests-dbless
 go-tests-dbless:
-	go test -short $(PACKAGES)
+	go test -race -short $(PACKAGES)
 
 ## deps-run: start sidecars
 .PHONY: deps-run

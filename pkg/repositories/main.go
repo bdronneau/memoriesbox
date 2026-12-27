@@ -11,45 +11,34 @@ import (
 	"github.com/rs/xid"
 )
 
-//go:generate go run go.uber.org/mock/mockgen@v0.6.0 -source main.go -destination ../mocks/repositories.go -mock_names App=Repositories -package mocks
-
 const queryTimeout = 5 * time.Second
 
-// ErrNoMemory is returned when the box is empty.
 var ErrNoMemory = errors.New("no memory stored")
 
-// App of package
-type App interface {
-	AddMemory(ctx context.Context, quote string, author string, date time.Time) error
-	CountMemories(ctx context.Context) (int64, error)
-	GetRandomMemory(ctx context.Context) (models.Memory, error)
-	PingDB(ctx context.Context) error
-}
-
-type app struct {
+type App struct {
 	db      *sql.DB
 	queries *queries.Queries
 }
 
-func New(db *sql.DB) App {
-	return &app{db: db, queries: queries.New(db)}
+func New(database *sql.DB) *App {
+	return &App{db: database, queries: queries.New(database)}
 }
 
-func (a *app) PingDB(ctx context.Context) error {
+func (a *App) PingDB(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
 	return a.db.PingContext(ctx)
 }
 
-func (a *app) CountMemories(ctx context.Context) (int64, error) {
+func (a *App) CountMemories(ctx context.Context) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
 	return a.queries.CountMemories(ctx)
 }
 
-func (a *app) GetRandomMemory(ctx context.Context) (models.Memory, error) {
+func (a *App) GetRandomMemory(ctx context.Context) (models.Memory, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
@@ -57,6 +46,7 @@ func (a *app) GetRandomMemory(ctx context.Context) (models.Memory, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return models.Memory{}, ErrNoMemory
 	}
+
 	if err != nil {
 		return models.Memory{}, err
 	}
@@ -69,7 +59,7 @@ func (a *app) GetRandomMemory(ctx context.Context) (models.Memory, error) {
 	}, nil
 }
 
-func (a *app) AddMemory(ctx context.Context, quote string, author string, date time.Time) error {
+func (a *App) AddMemory(ctx context.Context, quote, author string, date time.Time) error {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
