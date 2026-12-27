@@ -1,39 +1,11 @@
 {{define "navbar"}}
-<!-- Hero head: will stick at the top -->
-<div class="hero-head">
-  <header class="navbar">
-    <div class="container">
-      <div class="navbar-brand">
-        <a class="navbar-item">
-          <img src="/static/android-chrome-192x192.png" alt="Logo">
-        </a>
-        {{if .Private}}
-        <span class="navbar-burger has-text-dark" data-target="navbarMenuHeroC">
-          <span></span>
-          <span></span>
-          <span></span>
-          <span></span>
-        </span>
-        {{end}}
-      </div>
-      {{if .Private}}
-      <div id="navbarMenuHeroC" class="navbar-menu">
-        <div class="navbar-end">
-          <a class="navbar-item" href="/">
-            <i class="fa-solid fa-shuffle"></i> Another ?
-          </a>
-          {{if .CanAdd}}
-          <a class="navbar-item" href="/add">
-            <i class="fa-solid fa-plus"></i> Add
-          </a>
-          {{end}}
-          <form class="navbar-item" method="POST" action="/logout">
-            <button type="submit" class="button is-small is-dark">Logout</button>
-          </form>
-        </div>
-      </div>
-      {{end}}
-    </div>
-  </header>
-</div>
+<header>
+  <a class="logo" href="/"><img src="/static/android-chrome-192x192.png" alt="MemoriesBox"></a>
+  {{if .Private}}
+  <nav>
+    {{if .CanAdd}}<a href="/add"{{if eq .Title "Add"}} aria-current="page"{{end}}>Add</a>{{end}}
+    <form method="POST" action="/logout"><button type="submit">Logout</button></form>
+  </nav>
+  {{end}}
+</header>
 {{end}}

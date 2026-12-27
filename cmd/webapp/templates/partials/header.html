@@ -1,5 +1,6 @@
 {{define "socials"}}
-    <meta content="#17292F" name="theme-color">
+    <meta content="#f1f4f4" name="theme-color" media="(prefers-color-scheme: light)">
+    <meta content="#101d22" name="theme-color" media="(prefers-color-scheme: dark)">
     <meta content="#17292F" name="apple-mobile-web-app-status-bar-style">
     <meta content="summary" name="twitter:card">
     <meta content="@bdronneau" name="twitter:creator">
@@ -23,13 +24,11 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/static/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32x32.png">
   <link rel="icon" type="image/png" sizes="16x16" href="/static/favicon-16x16.png">
-  <link rel="mask-icon" color="#5bbad5" href="/static/apple-touch-icon.png">
+  <link rel="mask-icon" color="#17292f" href="/static/apple-touch-icon.png">
   <link rel="manifest" href="/static/site.webmanifest">
 
   {{template "socials"}}
 
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/bulma/1.0.4/css/bulma.min.css" integrity="sha512-yh2RE0wZCVZeysGiqTwDTO/dKelCbS9bP2L94UvOFtl/FKXcNAje3Y2oBg/ZMZ3LS1sicYk4dYVGtDex75fvvA==" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
-  <script src="/static/navbar.js" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v={{version}}">
 </head>
 {{end}}

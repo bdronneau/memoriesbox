@@ -66,4 +66,3 @@ Everyone shares one password, `MEMORIESBOX_AUTH_PASSWORD`. It is required and mu
 ## Credits
 
 - Usage of [Memory loss icons created by Good Ware - Flaticon](https://www.flaticon.com/free-icons/memory-loss)
-- Usage of [bulma-templates instaAlbum](https://bulmatemplates.github.io/bulma-templates/templates/instaAlbum.html) by Jeremy Thomas

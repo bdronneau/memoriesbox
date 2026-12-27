@@ -1,9 +1,7 @@
 {{define "errors"}}
 {{with .Errors}}
-<div class="notification is-danger" role="alert">
-  {{range .}}
-  <p>{{.}}</p>
-  {{end}}
-</div>
+<ul class="errors" role="alert">
+  {{range .}}<li>{{.}}</li>{{end}}
+</ul>
 {{end}}
 {{end}}

@@ -1,45 +1,24 @@
 {{define "memory_add"}}
+<h1>Add a memory</h1>
 {{template "errors" .}}
-
 <form method="POST" action="/api/memories/add">
-  <div class="field">
-    <label class="label" for="quote">Quote</label>
-    <div class="control">
-      <input class="input" type="text" id="quote" name="quote" placeholder="I do some blabla" value="{{.Form.Quote}}" maxlength="2000" required>
+  <div class="fields">
+    <div class="wide">
+      <label for="quote">Quote</label>
+      <textarea id="quote" name="quote" rows="4" maxlength="2000" required>{{.Form.Quote}}</textarea>
+    </div>
+    <div>
+      <label for="author">Author</label>
+      <input type="text" id="author" name="author" value="{{.Form.Author}}" maxlength="200" required>
+    </div>
+    <div>
+      <label for="date">Date</label>
+      <input type="date" id="date" name="date" value="{{.Form.Date}}" required>
     </div>
   </div>
-
-  <div class="columns is-desktop">
-    <div class="column">
-      <div class="field">
-        <label class="label" for="author">Author</label>
-        <div class="control has-icons-left">
-          <input class="input" type="text" id="author" name="author" placeholder="Author" value="{{.Form.Author}}" maxlength="200" required>
-          <span class="icon is-small is-left">
-            <i class="fa-solid fa-user"></i>
-          </span>
-        </div>
-      </div>
-    </div>
-
-    <div class="column">
-      <div class="field">
-        <label class="label" for="date">Date</label>
-        <div class="control">
-          <input class="input" type="date" id="date" name="date" value="{{.Form.Date}}" required>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <div class="columns is-desktop is-1">
-    <div class="column is-one-fifth is-1">
-      <button type="submit" class="button is-link">Save</button>
-    </div>
-
-    <div class="column is-one-fifth is-1">
-      <a class="button is-black" href="/">Cancel</a>
-    </div>
+  <div class="actions">
+    <button class="button" type="submit">Save</button>
+    <a href="/">Cancel</a>
   </div>
 </form>
 {{end}}

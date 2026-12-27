@@ -1,17 +1,11 @@
 {{define "login"}}
+<h1>Login</h1>
 {{template "errors" .}}
-
 <form method="POST" action="/login">
-  <div class="field">
-    <label class="label" for="password">Password</label>
-    <div class="control has-icons-left">
-      <input class="input" type="password" id="password" name="password" autocomplete="current-password" required autofocus>
-      <span class="icon is-small is-left">
-        <i class="fa-solid fa-lock"></i>
-      </span>
-    </div>
+  <label for="password">Password</label>
+  <input type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+  <div class="actions">
+    <button class="button" type="submit">Login</button>
   </div>
-
-  <button type="submit" class="button is-link">Login</button>
 </form>
 {{end}}

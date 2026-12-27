@@ -20,9 +20,8 @@ import (
 const (
 	maxBodySize = 64 * 1024
 
-	contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src https://cdnjs.cloudflare.com; " +
-		"font-src https://cdnjs.cloudflare.com; img-src 'self'; manifest-src 'self'; form-action 'self'; " +
-		"base-uri 'none'; frame-ancestors 'none'"
+	contentSecurityPolicy = "default-src 'none'; style-src 'self'; img-src 'self'; manifest-src 'self'; " +
+		"form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 
 type App struct {
@@ -58,7 +57,11 @@ func New(config Config, files fs.FS, repoApp repository) (*App, error) {
 		return nil, err
 	}
 
-	tpl, err := template.ParseFS(files, "templates/partials/*.html", "templates/*.html")
+	version := cmp.Or(os.Getenv("APP_VERSION"), "development")
+
+	tpl, err := template.New("").Funcs(template.FuncMap{
+		"version": func() string { return version },
+	}).ParseFS(files, "templates/partials/*.html", "templates/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
 	}
@@ -72,7 +75,7 @@ func New(config Config, files fs.FS, repoApp repository) (*App, error) {
 		repositories:  repoApp,
 		auth:          auth,
 		listenAddress: net.JoinHostPort(*config.address, strconv.Itoa(*config.port)),
-		version:       cmp.Or(os.Getenv("APP_VERSION"), "development"),
+		version:       version,
 		featAddMemory: *config.featAddMemory,
 	}
 

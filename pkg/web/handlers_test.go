@@ -315,7 +315,7 @@ func TestAddMemoryValidation(t *testing.T) {
 		},
 		"blank author keeps the other fields": {
 			form:     url.Values{"author": {"  "}, "date": {"2022-12-12"}, "quote": {"Keep me"}},
-			expected: []string{"No author", `value="Keep me"`, `value="2022-12-12"`},
+			expected: []string{"No author", ">Keep me</textarea>", `value="2022-12-12"`},
 			absent:   []string{"No quote", "No date"},
 		},
 		"invalid date": {

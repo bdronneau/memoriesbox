@@ -1,19 +1,15 @@
 {{define "memory_get"}}
 {{if .Memory.Content}}
-<p class="title">
-  {{.Memory.Content}}
-</p>
-<p class="subtitle">
-  {{.Memory.Author}}
-</p>
+<figure>
+  <blockquote>{{.Memory.Content}}</blockquote>
+  <figcaption>
+    <span>{{.Memory.Author}}</span>
+    <time datetime="{{.Memory.Append}}">{{.Memory.Append}}</time>
+  </figcaption>
+</figure>
+<a class="button" href="/">Another one</a>
 {{else}}
-<p class="title">
-  No memory yet
-</p>
-{{if .CanAdd}}
-<p class="subtitle">
-  <a href="/add">Add the first one</a>
-</p>
-{{end}}
+<h1>No memory yet</h1>
+{{if .CanAdd}}<a class="button" href="/add">Add the first one</a>{{end}}
 {{end}}
 {{end}}

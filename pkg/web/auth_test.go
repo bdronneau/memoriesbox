@@ -157,7 +157,7 @@ func TestPublicRoutes(t *testing.T) {
 	webApp, repoApp := newAnonymousApp(t, true)
 	repoApp.EXPECT().PingDB(gomock.Any()).Return(nil)
 
-	for _, path := range []string{"/login", "/static/navbar.js", "/probes/live", "/probes/ready"} {
+	for _, path := range []string{"/login", "/static/style.css", "/probes/live", "/probes/ready"} {
 		assert.Equal(t, http.StatusOK, send(t, webApp.Handler(), http.MethodGet, path, "", nil).Code, path)
 	}
 
@@ -168,7 +168,7 @@ func TestPublicRoutes(t *testing.T) {
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
 	assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
-	assert.Contains(t, rec.Header().Get("Content-Security-Policy"), "default-src 'none'; script-src 'self';")
+	assert.Contains(t, rec.Header().Get("Content-Security-Policy"), "default-src 'none'; style-src 'self';")
 
 	assert.Empty(t, send(t, webApp.Handler(), http.MethodGet, "/logout", "", nil).Result().Cookies())
 }
