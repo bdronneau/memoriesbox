@@ -87,7 +87,8 @@ func TestGetMemory(t *testing.T) {
 		t.Parallel()
 
 		handler, repoApp := newTestApp(t, true)
-		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{
+		repoApp.EXPECT().GetRandomMemory(gomock.Any(), "").Return(models.Memory{
+			ID:      "9m4e2mr0ui3e8a215n4g",
 			Author:  "John Doe",
 			Content: "This is a <b>memory</b>",
 			Append:  "2022-01-01",
@@ -99,13 +100,32 @@ func TestGetMemory(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), "John Doe")
 		assert.Contains(t, rec.Body.String(), "This is a &lt;b&gt;memory&lt;/b&gt;")
 		assert.Contains(t, rec.Body.String(), "2022-01-01")
+		assert.Contains(t, rec.Body.String(), `href="/?previous=9m4e2mr0ui3e8a215n4g"`)
+	})
+
+	t.Run("previous memory", func(t *testing.T) {
+		t.Parallel()
+
+		handler, repoApp := newTestApp(t, true)
+		repoApp.EXPECT().GetRandomMemory(gomock.Any(), "9m4e2mr0ui3e8a215n4g").Return(models.Memory{}, repositories.ErrNoMemory)
+
+		assert.Equal(t, http.StatusOK, get(t, handler, "/?previous=9m4e2mr0ui3e8a215n4g").Code)
+	})
+
+	t.Run("invalid previous memory is ignored", func(t *testing.T) {
+		t.Parallel()
+
+		handler, repoApp := newTestApp(t, true)
+		repoApp.EXPECT().GetRandomMemory(gomock.Any(), "").Return(models.Memory{}, repositories.ErrNoMemory)
+
+		assert.Equal(t, http.StatusOK, get(t, handler, "/?previous=%00").Code)
 	})
 
 	t.Run("empty box", func(t *testing.T) {
 		t.Parallel()
 
 		handler, repoApp := newTestApp(t, true)
-		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, repositories.ErrNoMemory)
+		repoApp.EXPECT().GetRandomMemory(gomock.Any(), "").Return(models.Memory{}, repositories.ErrNoMemory)
 
 		rec := get(t, handler, "/")
 
@@ -117,7 +137,7 @@ func TestGetMemory(t *testing.T) {
 		t.Parallel()
 
 		handler, repoApp := newTestApp(t, true)
-		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, errDatabase)
+		repoApp.EXPECT().GetRandomMemory(gomock.Any(), "").Return(models.Memory{}, errDatabase)
 
 		rec := get(t, handler, "/")
 
@@ -292,7 +312,7 @@ func TestAddMemory(t *testing.T) {
 		t.Parallel()
 
 		handler, repoApp := newTestApp(t, false)
-		repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, repositories.ErrNoMemory)
+		repoApp.EXPECT().GetRandomMemory(gomock.Any(), "").Return(models.Memory{}, repositories.ErrNoMemory)
 
 		assert.Equal(t, http.StatusNotFound, get(t, handler, "/add").Code)
 		assert.Equal(t, http.StatusNotFound, postMemory(t, handler, valid, nil).Code)

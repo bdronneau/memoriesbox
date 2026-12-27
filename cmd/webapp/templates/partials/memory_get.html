@@ -7,7 +7,7 @@
     <time datetime="{{.Memory.Append}}">{{.Memory.Append}}</time>
   </figcaption>
 </figure>
-<a class="button" href="/">Another one</a>
+<a class="button" href="/?previous={{.Memory.ID}}">Another one</a>
 {{else}}
 <h1>No memory yet</h1>
 {{if .CanAdd}}<a class="button" href="/add">Add the first one</a>{{end}}

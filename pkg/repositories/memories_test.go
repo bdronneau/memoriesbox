@@ -31,7 +31,7 @@ func TestMemories(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(0), count)
 
-	_, err = repoApp.GetRandomMemory(ctx)
+	_, err = repoApp.GetRandomMemory(ctx, "")
 	require.ErrorIs(t, err, ErrNoMemory)
 
 	err = repoApp.AddMemory(ctx, "Doe is not my lastname", "John", time.Date(2022, 12, 12, 0, 0, 0, 0, time.UTC))
@@ -41,7 +41,24 @@ func TestMemories(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), count)
 
-	memory, err := repoApp.GetRandomMemory(ctx)
+	memory, err := repoApp.GetRandomMemory(ctx, "")
 	require.NoError(t, err)
-	assert.Equal(t, models.Memory{Author: "John", Content: "Doe is not my lastname", Append: "2022-12-12"}, memory)
+	assert.NotEmpty(t, memory.ID)
+	assert.Equal(t, models.Memory{ID: memory.ID, Author: "John", Content: "Doe is not my lastname", Append: "2022-12-12"}, memory)
+
+	alone, err := repoApp.GetRandomMemory(ctx, memory.ID)
+	require.NoError(t, err)
+	assert.Equal(t, memory, alone)
+
+	for _, quote := range []string{"second", "third"} {
+		require.NoError(t, repoApp.AddMemory(ctx, quote, "John", time.Date(2022, 12, 12, 0, 0, 0, 0, time.UTC)))
+	}
+
+	for range 50 {
+		next, err := repoApp.GetRandomMemory(ctx, memory.ID)
+		require.NoError(t, err)
+		require.NotEqual(t, memory.ID, next.ID)
+
+		memory = next
+	}
 }

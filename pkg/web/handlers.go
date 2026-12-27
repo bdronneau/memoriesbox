@@ -14,6 +14,7 @@ import (
 	"github.com/bdronneau/memoriesbox/pkg/repositories/models"
 
 	"github.com/labstack/echo/v5"
+	"github.com/rs/xid"
 )
 
 const (
@@ -65,7 +66,12 @@ func (a *App) countMemories(c *echo.Context) error {
 }
 
 func (a *App) getMemory(c *echo.Context) error {
-	memory, err := a.repositories.GetRandomMemory(c.Request().Context())
+	previous := c.QueryParam("previous")
+	if _, err := xid.FromString(previous); err != nil {
+		previous = ""
+	}
+
+	memory, err := a.repositories.GetRandomMemory(c.Request().Context(), previous)
 	if err != nil && !errors.Is(err, repositories.ErrNoMemory) {
 		return fmt.Errorf("get a random memory: %w", err)
 	}

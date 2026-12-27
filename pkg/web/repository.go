@@ -12,6 +12,6 @@ import (
 type repository interface {
 	AddMemory(ctx context.Context, quote, author string, date time.Time) error
 	CountMemories(ctx context.Context) (int64, error)
-	GetRandomMemory(ctx context.Context) (models.Memory, error)
+	GetRandomMemory(ctx context.Context, previous string) (models.Memory, error)
 	PingDB(ctx context.Context) error
 }

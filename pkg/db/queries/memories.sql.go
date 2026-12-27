@@ -43,18 +43,25 @@ func (q *Queries) CountMemories(ctx context.Context) (int64, error) {
 }
 
 const getRandomMemory = `-- name: GetRandomMemory :one
-SELECT author, content, append FROM mbox.memories ORDER BY RANDOM() LIMIT 1
+SELECT xid, author, content, append FROM mbox.memories ORDER BY xid = $1, RANDOM() LIMIT 1
 `
 
 type GetRandomMemoryRow struct {
+	Xid     string
 	Author  string
 	Content string
 	Append  time.Time
 }
 
-func (q *Queries) GetRandomMemory(ctx context.Context) (GetRandomMemoryRow, error) {
-	row := q.db.QueryRowContext(ctx, getRandomMemory)
+// The previous memory sorts last: it only comes back when it is the only one.
+func (q *Queries) GetRandomMemory(ctx context.Context, previous string) (GetRandomMemoryRow, error) {
+	row := q.db.QueryRowContext(ctx, getRandomMemory, previous)
 	var i GetRandomMemoryRow
-	err := row.Scan(&i.Author, &i.Content, &i.Append)
+	err := row.Scan(
+		&i.Xid,
+		&i.Author,
+		&i.Content,
+		&i.Append,
+	)
 	return i, err
 }

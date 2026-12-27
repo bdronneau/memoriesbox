@@ -72,18 +72,18 @@ func (mr *RepositoriesMockRecorder) CountMemories(ctx any) *gomock.Call {
 }
 
 // GetRandomMemory mocks base method.
-func (m *Repositories) GetRandomMemory(ctx context.Context) (models.Memory, error) {
+func (m *Repositories) GetRandomMemory(ctx context.Context, previous string) (models.Memory, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "GetRandomMemory", ctx)
+	ret := m.ctrl.Call(m, "GetRandomMemory", ctx, previous)
 	ret0, _ := ret[0].(models.Memory)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // GetRandomMemory indicates an expected call of GetRandomMemory.
-func (mr *RepositoriesMockRecorder) GetRandomMemory(ctx any) *gomock.Call {
+func (mr *RepositoriesMockRecorder) GetRandomMemory(ctx, previous any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRandomMemory", reflect.TypeOf((*Repositories)(nil).GetRandomMemory), ctx)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetRandomMemory", reflect.TypeOf((*Repositories)(nil).GetRandomMemory), ctx, previous)
 }
 
 // PingDB mocks base method.

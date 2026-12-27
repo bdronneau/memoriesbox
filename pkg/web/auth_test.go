@@ -56,7 +56,7 @@ func TestLogin(t *testing.T) {
 	assert.True(t, cookies[0].HttpOnly)
 	assert.Equal(t, http.SameSiteLaxMode, cookies[0].SameSite)
 
-	repoApp.EXPECT().GetRandomMemory(gomock.Any()).Return(models.Memory{}, repositories.ErrNoMemory)
+	repoApp.EXPECT().GetRandomMemory(gomock.Any(), "").Return(models.Memory{}, repositories.ErrNoMemory)
 
 	rec = send(t, handler, http.MethodGet, "/", "", nil, cookies[0])
 	assert.Equal(t, http.StatusOK, rec.Code)

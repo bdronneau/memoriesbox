@@ -38,11 +38,12 @@ func (a *App) CountMemories(ctx context.Context) (int64, error) {
 	return a.queries.CountMemories(ctx)
 }
 
-func (a *App) GetRandomMemory(ctx context.Context) (models.Memory, error) {
+// GetRandomMemory avoids the memory whose ID is previous, unless it is the only one.
+func (a *App) GetRandomMemory(ctx context.Context, previous string) (models.Memory, error) {
 	ctx, cancel := context.WithTimeout(ctx, queryTimeout)
 	defer cancel()
 
-	memory, err := a.queries.GetRandomMemory(ctx)
+	memory, err := a.queries.GetRandomMemory(ctx, previous)
 	if errors.Is(err, sql.ErrNoRows) {
 		return models.Memory{}, ErrNoMemory
 	}
@@ -52,6 +53,7 @@ func (a *App) GetRandomMemory(ctx context.Context) (models.Memory, error) {
 	}
 
 	return models.Memory{
+		ID:      memory.Xid,
 		Author:  memory.Author,
 		Content: memory.Content,
 		// Dates are stored as midnight UTC: the local timezone could shift them by one day.
