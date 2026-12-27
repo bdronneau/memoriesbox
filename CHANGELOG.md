@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.1](https://github.com/bdronneau/memoriesbox/compare/v2.3.0...v2.3.1) (2026-12-27)
+
+
+### 🐞 Bug Fixes
+
+* never draw the displayed memory again ([91c37b0](https://github.com/bdronneau/memoriesbox/commit/91c37b02fe57b6b6c147e651a6ff9999519d5f40))
+
 ## [2.3.0](https://github.com/bdronneau/memoriesbox/compare/v2.2.0...v2.3.0) (2026-12-27)
 
 
